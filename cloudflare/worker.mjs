@@ -72,9 +72,10 @@ export class Almacen extends DurableObject {
   salida(f) {
     const datos = JSON.parse(f.datos);
     const c = this.filas("SELECT count(*) AS total, max(t) AS ultima FROM catas WHERE lote = ?", f.id)[0];
-    delete datos.cata;
-    if (c.total) datos.cata = String(c.total);
-    return { id: f.id, n: f.num || f.n, editado: f.editado, catas: c.total, ultima: c.ultima, datos };
+    // Ingresar el lote es su cata 01; cada vez que se vuelve a catar suma una.
+    const total = c.total + 1;
+    datos.cata = String(total).padStart(2, "0");
+    return { id: f.id, n: f.num || f.n, editado: f.editado, catas: total, ultima: c.ultima || f.creado, creado: f.creado, datos };
   }
   anotar(quien, accion, lote, cambios = []) {
     this.sql.exec("INSERT INTO registro (t, quien, accion, lote, cambios) VALUES (?, ?, ?, ?, ?)", Date.now(), quien, accion, lote, JSON.stringify(cambios));

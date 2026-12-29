@@ -71,7 +71,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <button id="guardar" class="ancho">Guardar lote</button>
 <button id="venta" class="alt ancho">Etiqueta de cata (PDF)</button>
 <button id="analisis" class="alt ancho">Análisis de laboratorio (PDF)</button>
-<button id="otra" class="alt ancho">Registrar cata</button>
+<button id="otra" class="alt ancho">Volver a catar</button>
 <button id="borrar" class="rojo ancho">Eliminar lote</button>
 </section>
 
@@ -118,7 +118,7 @@ const cuando=x=>{const d=new Date(x),p=n=>String(n).padStart(2,'0');return p(d.g
 const letra=i=>(i>25?letra(Math.floor(i/26)-1):'')+String.fromCharCode(65+i%26);
 const dos=n=>String(n).padStart(2,'0');
 const campos=F.map(x=>x[0]).filter(k=>k!=='cata');
-const veces=n=>'Catado '+n+(n===1?' vez':' veces');
+const veces=n=>'Cata '+String(n).padStart(2,'0');
 function conteo(l){$('veces').hidden=!(l&&l.catas);if(l&&l.catas)$('veces').textContent=veces(l.catas);I.cata.value=l?.datos.cata||'';$('otra').hidden=!l}
 let actual={},original={},report='';
 let avisoT;const aviso=m=>{$('aviso').textContent=m;clearTimeout(avisoT);avisoT=setTimeout(()=>$('aviso').textContent='',5000)};
@@ -229,7 +229,7 @@ function fila(l){const t=l.datos,c=document.createElement('div');c.className='ca
 const k=document.createElement('input');k.type='checkbox';k.checked=elegidos.has(l.id);k.setAttribute('aria-label','Elegir lote '+l.n);k.onchange=()=>{k.checked?elegidos.set(l.id,l):elegidos.delete(l.id);pintarSeleccion()};
 const b=document.createElement('button');b.className='abrir';
 const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
-const m=document.createElement('small');m.textContent=['N° '+dos(l.n),l.catas&&veces(l.catas).toLowerCase(),t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
+const m=document.createElement('small');m.textContent=['N° '+dos(l.n),l.catas&&veces(l.catas),t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
 b.append(s,m);b.onclick=()=>abrir(l);
 const a=document.createElement('div');a.className='acciones';
 [['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Eliminar','rojo',()=>eliminar(l)]].forEach(([x,cl,fn])=>{const n=document.createElement('button');n.textContent=x;n.className=cl;n.onclick=fn;a.append(n)});
@@ -252,7 +252,7 @@ $('venta').onclick=()=>delForm(etiquetas);
 $('analisis').onclick=()=>delForm(laboratorio);
 $('borrar').onclick=()=>eliminar({id:actual._id,n:actual._n,datos:original});
 // --- catas ---
-async function catar(id){const nota=prompt('Registrar una cata. Nota o puntaje (opcional):','');if(nota===null)return null;
+async function catar(id){const nota=prompt('Volver a catar este lote. Nota o puntaje (opcional):','');if(nota===null)return null;
 const j=await api('catar',{id,nota});aviso('Cata registrada. '+veces(j.catas)+'.');return j}
 function tarjetaCata(l){const t=l.datos,c=document.createElement('div');c.className='carta';
 const pinta=j=>{c.textContent='';const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
@@ -260,9 +260,10 @@ const m=document.createElement('div');m.textContent=['N° '+dos(j.n),t.pp&&'PP '
 const v=document.createElement('div');v.className='big';v.textContent=veces(j.catas);
 const h=document.createElement('div');
 const boton=(x,cl,fn)=>{const b=document.createElement('button');b.textContent=x;b.className=cl+' ancho';b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){aviso(e.message)}b.disabled=false};return b};
-const historial=d=>{h.textContent='';d.lista.forEach(x=>{const f=document.createElement('p');f.textContent=cuando(x.t)+(x.nota?' · '+x.nota:'')+' ';
-const q=document.createElement('button');q.className='alt';q.textContent='Quitar';q.onclick=async()=>{if(!confirm('¿Quitar esta cata?'))return;try{const r=await api('quitarCata',{id:l.id,i:x.i});pinta(r);c.historial(r)}catch(e){aviso(e.message)}};f.append(q);h.append(f)})};
-c.historial=historial;c.append(s,m,v,boton('Registrar cata','',async()=>{const r=await catar(l.id);if(r){pinta(r);c.historial(r)}}));
+const historial=d=>{h.textContent='';d.lista.forEach((x,i)=>{const f=document.createElement('p');f.textContent=veces(d.catas-i)+' · '+cuando(x.t)+(x.nota?' · '+x.nota:'')+' ';
+const q=document.createElement('button');q.className='alt';q.textContent='Quitar';q.onclick=async()=>{if(!confirm('¿Quitar esta cata?'))return;try{const r=await api('quitarCata',{id:l.id,i:x.i});pinta(r);c.historial(r)}catch(e){aviso(e.message)}};f.append(q);h.append(f)});
+const p=document.createElement('p');p.textContent=veces(1)+' · '+cuando(d.creado)+' · ingreso del lote';h.append(p)};
+c.historial=historial;c.append(s,m,v,boton('Volver a catar','',async()=>{const r=await catar(l.id);if(r){pinta(r);c.historial(r)}}));
 if(j.catas)c.append(boton('Ver fechas','alt',async()=>c.historial(await api('catas',{id:l.id}))),h);else c.append(h)};
 pinta(l);return c}
 let catasVistas=0,turnoCatas=0,esperaCatas;
@@ -279,10 +280,10 @@ const hora=x=>cuando(x).slice(11);
 async function verDia(){const v=$('dia').value||hoy(),n=++turnoDia,[a,m,d]=v.split('-').map(Number);
 const j=await api('dia',{ini:new Date(a,m-1,d).getTime(),fin:new Date(a,m-1,d+1).getTime()});if(n!==turnoDia)return;
 delDia=j.lotes;const box=$('listadia');box.textContent='';
-$('resumen').textContent=j.lotes.length+(j.lotes.length===1?' lote ingresado':' lotes ingresados')+' · '+j.catas.length+(j.catas.length===1?' cata':' catas');
+$('resumen').textContent=j.lotes.length+(j.lotes.length===1?' lote ingresado':' lotes ingresados')+' · '+(j.lotes.length+j.catas.length)+(j.lotes.length+j.catas.length===1?' cata':' catas');
 $('diaventa').hidden=$('dialab').hidden=!delDia.length;
 j.lotes.forEach(l=>box.append(fila(l)));
-if(j.catas.length){const h=document.createElement('h2');h.textContent='Catas del día';box.append(h);
+if(j.catas.length){const h=document.createElement('h2');h.textContent='Vueltos a catar';box.append(h);
 j.catas.forEach(c=>{const x=document.createElement('div');x.className='carta';x.textContent=hora(c.t)+' · N° '+c.n+' · '+c.lote+(c.nota?' · '+c.nota:'');box.append(x)})}
 if(!j.lotes.length&&!j.catas.length)box.textContent='No hay movimientos este día.'}
 function moverDia(s){const[a,m,d]=($('dia').value||hoy()).split('-').map(Number);$('dia').value=new Date(a,m-1,d+s).toLocaleDateString('en-CA');verDia().catch(e=>aviso(e.message))}
