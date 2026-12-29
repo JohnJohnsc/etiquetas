@@ -56,6 +56,7 @@ label select,label input{width:100%}
 <div id="lista"></div>
 <button id="todas" style="width:100%;margin-top:12px" hidden>Descargar PDF de los elegidos</button>
 <button id="labpdf" class="alt" style="width:100%;margin-top:8px" hidden>PDF de laboratorio de los elegidos</button>
+<button id="sueltas" style="width:100%;margin-top:8px" hidden>PDF con etiquetas por separado (9 × 6 cm)</button>
 <p id="msg2" role="status"></p>
 <details id="old" hidden><summary>Informes guardados antes</summary><div id="hist" style="white-space:pre-line"></div></details>
 </main>
@@ -465,14 +466,16 @@ const nums=['muestra','pilado','hum1','temp1','malla','mano','densi','hum2','tem
 let L=Array.from({length:12},()=>({}));
 try{const s=JSON.parse(localStorage.getItem('lab'));if(Array.isArray(s)&&s.length){L=s;while(L.length<10)L.push({})}else{const a=JSON.parse(localStorage.getItem('etiquetas'));if(a&&a.length===12)L=a.map(t=>({pp:t.PP,pg:t.PG,variedad:t.Nombre,proceso:t.Proceso,ingreso:t.Fecha,hum2:t.Humedad,kghl:t.Densidad,bolsa:t.Peso}))}}catch(e){}
 try{const h=JSON.parse(localStorage.getItem('lotes'));if(h&&h.length){$('old').hidden=false;$('hist').textContent=h.join('\n\n')}}catch(e){}
-const sel=$('sel');const lleno=t=>t&&Object.entries(t).some(([k,v])=>k!=='tipo'&&k!=='tueste'&&v);
+const sel=$('sel');const lleno=t=>t&&Object.entries(t).some(([k,v])=>!['tipo','tueste','creado','editado','impreso'].includes(k)&&v);
 L.forEach((t,i)=>{if(i<10||lleno(t))sel.add(new Option('Café '+(i+1),i))});
 const elegidos=new Set();
 const hoy=()=>new Date().toLocaleDateString('en-CA');
 const fecha=t=>(t.tueste||hoy()).split('-').reverse().join('-');
 L.forEach(t=>{if(!t.gl&&parseFloat(t.kghl)>100){t.gl=t.kghl;t.kghl=String(+(parseFloat(t.gl)/10).toFixed(2))}});
+const cuando=x=>{const d=new Date(x),p=n=>String(n).padStart(2,'0');return p(d.getDate())+'-'+p(d.getMonth()+1)+'-'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes())};
+let exportar=()=>{$('msg2').textContent='La descarga de PDF no está disponible en esta vista.'};
 const letra=i=>(i>25?letra(Math.floor(i/26)-1):'')+String.fromCharCode(65+i%26);
-function boton(){const n=elegidos.size;$('todas').textContent='Descargar PDF de los elegidos ('+n+')';$('todas').disabled=$('labpdf').disabled=!n}
+function boton(){const n=elegidos.size;$('todas').textContent='Descargar PDF de los elegidos ('+n+')';$('todas').disabled=$('labpdf').disabled=$('sueltas').disabled=!n}
 function lista(){const box=$('lista');box.textContent='';
 [...sel.options].forEach(o=>{const i=+o.value,t=L[i];if(!lleno(t)){elegidos.delete(i);return}
 const row=document.createElement('div');row.style.cssText='display:flex;gap:10px;align-items:center;margin-bottom:8px';
@@ -480,11 +483,14 @@ const c=document.createElement('input');c.type='checkbox';c.checked=elegidos.has
 const b=document.createElement('button');b.className='alt';b.style.flex='1';
 const m=num(t.muestra),lot=num(t.lote);let oro=num(t.oro);if(isNaN(oro))oro=num(t.pilado)-['malla','mano','densi'].reduce((x,k)=>x+(num(t[k])||0),0);
 b.textContent=[o.text+': '+(t.nombre||t.variedad||'sin nombre'),t.pp&&'PP '+t.pp,m>0&&oro>=0&&oro<=m&&'oro '+f(oro/m*100)+' %'+(lot>0?' ('+f(lot*oro/m)+' lb)':'')].filter(Boolean).join(', ');
-b.onclick=()=>{sel.value=i;show();scrollTo(0,0)};row.append(c,b);box.append(row)});
+b.style.whiteSpace='pre-line';b.textContent+='\n'+(t.creado?'Ingresado: '+cuando(t.creado):'Ingresado: sin fecha registrada')+(t.editado&&cuando(t.editado)!==cuando(t.creado||0)?'\nEditado: '+cuando(t.editado):'')+(t.impreso?'\nExportado: '+cuando(t.impreso):'');
+b.onclick=()=>{sel.value=i;show();scrollTo(0,0)};
+const u=document.createElement('button');u.textContent='PDF';u.style.flex='none';u.setAttribute('aria-label','PDF de '+o.text);u.onclick=()=>exportar([i]);
+row.append(c,b,u);box.append(row)});
 if(!box.children.length)box.textContent='Todavía no has ingresado cafés.';boton()}
 const I={};
 F.forEach(([k,t,full])=>{const l=document.createElement('label'),n=document.createElement(k==='tipo'?'select':'input');l.textContent=t;if(k==='tueste')n.type='date';if(k==='kghl')n.readOnly=true;if(full)l.className='full';if(k==='tipo'){n.add(new Option('Pergamino'));n.add(new Option('Bellota'))}else if(nums.includes(k))n.inputMode='decimal';l.append(n);$('form').append(l);I[k]=n;
-n.oninput=()=>{L[sel.value][k]=n.value;if(k==='gl'){const g=num(n.value);I.kghl.value=L[sel.value].kghl=isNaN(g)?'':String(+(g/10).toFixed(2))}store();calc()}});
+n.oninput=()=>{const r=L[sel.value],ahora=Date.now();if(!lleno(r)&&n.value)r.creado=ahora;r.editado=ahora;L[sel.value][k]=n.value;if(k==='gl'){const g=num(n.value);I.kghl.value=L[sel.value].kghl=isNaN(g)?'':String(+(g/10).toFixed(2))}store();calc()}});
 function store(){try{localStorage.setItem('lab',JSON.stringify(L))}catch(e){}}
 const num=v=>{const s=String(v??'').trim().replace(',','.');return s===''?NaN:Number(s)};
 const f=n=>n.toLocaleString('es-PA',{maximumFractionDigits:2,minimumFractionDigits:2});
@@ -511,7 +517,7 @@ d.setFont('helvetica','bold');d.setFontSize(13);d.text('GARRIDO SPECIALTY COFFEE
 fields(t).forEach(([k,x,y,w,v])=>{d.setFont('helvetica','bold');d.setFontSize(10);const l=k.toUpperCase()+':';d.text(l,ox+x,oy+y);const q=x+d.getTextWidth(l)+1;d.line(ox+q,oy+y+.6,ox+x+w,oy+y+.6);d.setFont('helvetica','normal');let z=10;while(z>4&&d.getTextWidth(v)>x+w-q)d.setFontSize(--z);d.text(v,ox+(q+x+w)/2,oy+y,{align:'center'})});
 d.addImage(LOGO,'PNG',ox+83,oy+49,13,8.8,'logo','FAST');d.setFont('helvetica','bold');d.setFontSize(17);d.text(le,ox+91,oy+65);d.setFontSize(10);d.text('FECHA DE TUESTE: '+fecha(t),ox+4,oy+66);
 }
-$('nuevo').onclick=()=>{const i=L.push({})-1;sel.add(new Option('Café '+(i+1),i));sel.value=i;store();show()};
+$('nuevo').onclick=()=>{const i=Math.max(...[...sel.options].map(o=>+o.value))+1;while(L.length<=i)L.push({});sel.add(new Option('Café '+(i+1),i));sel.value=i;store();show()};
 $('marcar').onclick=()=>{const all=[...sel.options].map(o=>+o.value).filter(i=>lleno(L[i]));const q=all.every(i=>elegidos.has(i));elegidos.clear();if(!q)all.forEach(i=>elegidos.add(i));lista()};
 let report='';
 function calc(){
@@ -537,7 +543,14 @@ $('copy').onclick=()=>{if(!report){$('msg').textContent='Completa la muestra y e
 (async()=>{
 const dl={save:async o=>{const u=URL.createObjectURL(o.data),x=document.createElement('a');x.href=u;x.download=o.filename;document.body.append(x);x.click();x.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}};
 if(!dl||!window.jspdf)return;
-$('venta').hidden=false;$('todas').hidden=false;$('labpdf').hidden=false;
+$('venta').hidden=false;$('todas').hidden=false;$('labpdf').hidden=false;$('sueltas').hidden=false;
+exportar=async ids=>{if(!ids.length)return;
+const d=new window.jspdf.jsPDF({unit:'mm',format:[90,60],orientation:'landscape'});
+ids.forEach((id,n)=>{if(n)d.addPage([90,60],'landscape');dibujar(escalar(d,0.9,0),L[id],0,0,letra(n))});
+const nombre=ids.length===1?'etiqueta-cafe-'+(ids[0]+1)+'.pdf':'etiquetas-separadas.pdf';
+try{await dl.save({filename:nombre,data:d.output('blob')});const x=Date.now();ids.forEach(id=>L[id].impreso=x);store();lista();$('msg2').textContent='PDF generado.'}catch(e){$('msg2').textContent='No se descargó el PDF. Inténtalo de nuevo.'}
+};
+$('sueltas').onclick=()=>exportar([...sel.options].map(o=>+o.value).filter(i=>elegidos.has(i)));
 $('labpdf').onclick=async()=>{
 const list=[...sel.options].map(o=>+o.value).filter(i=>elegidos.has(i)).map(i=>L[i]);if(!list.length)return;
 const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'});
