@@ -1,15 +1,96 @@
 import { DurableObject } from "cloudflare:workers";
-import { atender } from "../shared/api.mjs";
+import { createHash, timingSafeEqual } from "node:crypto";
+
+const CAMPOS = ["pp","pg","nombre","variedad","proceso","ingreso","cata","tipo","muestra","pilado","hum1","temp1","malla","mano","densi","base","hum2","temp2","aw","gl","kghl","oro","secado","brix","lote","fir","preparado","silo","tueste"];
+const POR_PAGINA = 30;
+const json = (c, status = 200) => new Response(JSON.stringify(c), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const igual = (a, b) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
+const limpio = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const nombreDe = d => String(d.nombre || d.variedad || "sin nombre") + (d.pp ? " (PP " + d.pp + ")" : "");
+const idValido = id => /^[a-z0-9-]{8,40}$/i.test(String(id));
 
 export class Almacen extends DurableObject {
-  fetch(req) {
-    const s = this.ctx.storage;
-    const db = {
-      get: async k => (await s.get(k)) ?? null,
-      setJSON: (k, v) => s.put(k, v),
-      list: async ({ prefix }) => ({ blobs: [...(await s.list({ prefix })).keys()].map(key => ({ key })) })
-    };
-    return atender(req, db, this.env.CLAVE_ADMIN);
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS lotes (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, datos TEXT NOT NULL, editado INTEGER NOT NULL, borrado INTEGER)");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS recientes ON lotes (editado DESC) WHERE borrado IS NULL");
+    this.sql.exec("CREATE VIRTUAL TABLE IF NOT EXISTS indice USING fts5(texto)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS registro (i INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, quien TEXT, accion TEXT, lote TEXT, cambios TEXT)");
+  }
+  filas(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
+  uno(id) { return idValido(id) ? this.filas("SELECT * FROM lotes WHERE id = ?", id)[0] : undefined; }
+  anotar(quien, accion, lote, cambios = []) {
+    this.sql.exec("INSERT INTO registro (t, quien, accion, lote, cambios) VALUES (?, ?, ?, ?, ?)", Date.now(), quien, accion, lote, JSON.stringify(cambios));
+  }
+
+  async fetch(req) {
+    if (req.method !== "POST") return json({ error: "Método no permitido" }, 405);
+    let p;
+    try { p = await req.json(); } catch { return json({ error: "Datos no válidos" }, 400); }
+    const clave = String(p.clave || ""), admin = this.env.CLAVE_ADMIN;
+    if (clave && !admin) return json({ error: "Falta crear CLAVE_ADMIN en Cloudflare." }, 503);
+    if (clave && !igual(clave, admin)) { await new Promise(r => setTimeout(r, 1000)); return json({ error: "Clave incorrecta" }, 401); }
+    const rol = clave ? "admin" : "equipo";
+    const quien = clave ? "Administrador" : "Equipo " + String(p.equipo || "").replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase();
+    const salida = f => ({ id: f.id, n: f.n, editado: f.editado, datos: JSON.parse(f.datos) });
+
+    if (p.accion === "buscar") {
+      const palabras = limpio(p.q || "").match(/[a-z0-9]+/g) || [];
+      const desde = Math.max(0, Math.floor(Number(p.desde) || 0));
+      const filas = palabras.length
+        ? this.filas("SELECT l.* FROM indice JOIN lotes l ON l.n = indice.rowid WHERE indice MATCH ? AND l.borrado IS NULL ORDER BY l.n DESC LIMIT ? OFFSET ?", palabras.map(x => '"' + x + '"*').join(" "), POR_PAGINA + 1, desde)
+        : this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY editado DESC LIMIT ? OFFSET ?", POR_PAGINA + 1, desde);
+      return json({ rol, lotes: filas.slice(0, POR_PAGINA).map(salida), hayMas: filas.length > POR_PAGINA });
+    }
+
+    if (p.accion === "guardar") {
+      if (!idValido(p.id)) return json({ error: "Lote no válido" }, 400);
+      const previo = this.uno(p.id);
+      if (previo?.borrado) return json({ error: "Ese lote fue eliminado por otra persona." }, 409);
+      const datos = previo ? JSON.parse(previo.datos) : {};
+      const cambios = [];
+      for (const k of CAMPOS) {
+        if (typeof p.cambios?.[k] !== "string") continue;
+        const antes = datos[k] || "", despues = p.cambios[k].slice(0, 200);
+        if (antes !== despues) { datos[k] = despues; cambios.push([k, antes, despues]); }
+      }
+      if (cambios.length || !previo) {
+        this.ctx.storage.transactionSync(() => {
+          this.sql.exec("INSERT INTO lotes (id, datos, editado) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET datos = excluded.datos, editado = excluded.editado", p.id, JSON.stringify(datos), Date.now());
+          const n = this.uno(p.id).n;
+          const texto = limpio([n, datos.pp, datos.pg, datos.nombre, datos.variedad, datos.proceso, datos.ingreso, datos.tueste].filter(Boolean).join(" "));
+          this.sql.exec("DELETE FROM indice WHERE rowid = ?", n);
+          this.sql.exec("INSERT INTO indice (rowid, texto) VALUES (?, ?)", n, texto);
+          this.anotar(quien, previo ? "editó" : "creó", nombreDe(datos), cambios);
+        });
+      }
+      return json(salida(this.uno(p.id)));
+    }
+
+    if (p.accion === "borrar") {
+      const f = this.uno(p.id);
+      if (f && !f.borrado) {
+        this.sql.exec("UPDATE lotes SET borrado = ? WHERE id = ?", Date.now(), p.id);
+        this.anotar(quien, "eliminó", nombreDe(JSON.parse(f.datos)));
+      }
+      return json({ ok: true });
+    }
+
+    if (p.accion === "exportar") {
+      const filas = (Array.isArray(p.ids) ? p.ids.slice(0, 200) : []).map(id => this.uno(id)).filter(Boolean);
+      if (filas.length) this.anotar(quien, "exportó " + String(p.tipo || "PDF").slice(0, 60), filas.map(f => nombreDe(JSON.parse(f.datos))).join(", "));
+      return json({ ok: true });
+    }
+
+    if (p.accion === "historial") {
+      if (rol !== "admin") return json({ error: "Solo el administrador puede ver el registro." }, 403);
+      const desde = Math.max(0, Math.floor(Number(p.desde) || 0));
+      const filas = this.filas("SELECT * FROM registro ORDER BY i DESC LIMIT 101 OFFSET ?", desde);
+      return json({ movimientos: filas.slice(0, 100).map(m => ({ ...m, cambios: JSON.parse(m.cambios) })), hayMas: filas.length > 100 });
+    }
+
+    return json({ error: "Acción desconocida" }, 400);
   }
 }
 
