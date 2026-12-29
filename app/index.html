@@ -51,7 +51,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <input id="q" type="search" placeholder="Buscar por PP, PG, nombre o proceso" aria-label="Buscar lote" autocomplete="off">
 <div id="seleccion" class="carta" hidden style="margin-top:12px">
 <b id="cuantos"></b>
-<button id="sueltas" class="ancho">Etiquetas de venta (PDF)</button>
+<button id="sueltas" class="ancho">Etiquetas de cata (PDF)</button>
 <button id="labpdf" class="alt ancho">Análisis de laboratorio (PDF)</button>
 <button id="limpiar" class="alt ancho">Quitar selección</button>
 </div>
@@ -65,11 +65,11 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <h2 id="cual" hidden></h2>
 <p id="veces" class="big" hidden></p><div id="form"></div>
 <div class="carta" aria-live="polite"><div>Verde premium (oro) aproximado</div><div class="big" id="big">—</div><table id="tab"></table><p class="warn" id="warn"></p></div>
-<h2>Etiqueta de venta</h2>
+<h2>Etiqueta de cata</h2>
 <svg id="prev" viewBox="-1 0 102 68" role="img" aria-label="Vista previa de la etiqueta"></svg>
 <div id="fechat"></div>
 <button id="guardar" class="ancho">Guardar lote</button>
-<button id="venta" class="alt ancho">Etiqueta de venta (PDF)</button>
+<button id="venta" class="alt ancho">Etiqueta de cata (PDF)</button>
 <button id="analisis" class="alt ancho">Análisis de laboratorio (PDF)</button>
 <button id="otra" class="alt ancho">Registrar cata</button>
 <button id="borrar" class="rojo ancho">Eliminar lote</button>
@@ -86,7 +86,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <label>Día<input id="dia" type="date"></label>
 <div class="acciones" style="margin-top:8px"><button id="antes" class="alt">Día anterior</button><button id="despues" class="alt">Día siguiente</button></div>
 <h2 id="resumen">Historial</h2>
-<button id="diaventa" class="ancho" hidden>Etiquetas de venta del día (PDF)</button>
+<button id="diaventa" class="ancho" hidden>Etiquetas de cata del día (PDF)</button>
 <button id="dialab" class="alt ancho" hidden>Análisis del día (PDF)</button>
 <div id="listadia" style="margin-top:12px"></div>
 </section>
@@ -201,8 +201,8 @@ function bajar(d,nombre){const u=URL.createObjectURL(d.output('blob')),a=documen
 function etiquetas(lotes){if(!lotes.length)return;
 const d=new window.jspdf.jsPDF({unit:'mm',format:[90,60],orientation:'landscape'});
 lotes.forEach((l,n)=>{if(n)d.addPage([90,60],'landscape');dibujar(escalar(d,0.9,0),l.datos,0,0,letra(n))});
-bajar(d,lotes.length===1?'etiqueta-lote-'+lotes[0].n+'.pdf':'etiquetas-venta.pdf');
-api('exportar',{ids:lotes.map(l=>l.id),tipo:lotes.length===1?'una etiqueta':'etiquetas de venta'}).catch(()=>aviso('PDF generado, pero no se anotó en el registro.'))}
+bajar(d,lotes.length===1?'etiqueta-lote-'+lotes[0].n+'.pdf':'etiquetas-cata.pdf');
+api('exportar',{ids:lotes.map(l=>l.id),tipo:lotes.length===1?'una etiqueta':'etiquetas de cata'}).catch(()=>aviso('PDF generado, pero no se anotó en el registro.'))}
 function laboratorio(lotes){if(!lotes.length)return;const list=lotes.map(l=>l.datos);
 const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'});
 list.forEach((t,i)=>{if(i&&i%4===0)d.addPage();const x=6+(i%2)*104,y=2+Math.floor(i%4/2)*138;d.rect(x,y,100,136);
