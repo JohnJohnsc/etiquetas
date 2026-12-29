@@ -62,7 +62,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 
 <section id="v-lote" hidden>
 <h2 id="cual">Nuevo lote</h2>
-<div id="form"></div>
+<p id="veces" class="big" hidden></p><div id="form"></div>
 <div class="carta" aria-live="polite"><div>Verde premium (oro) aproximado</div><div class="big" id="big">—</div><table id="tab"></table><p class="warn" id="warn"></p></div>
 <h2>Etiqueta de venta</h2>
 <svg id="prev" viewBox="-1 0 102 68" role="img" aria-label="Vista previa de la etiqueta"></svg>
@@ -70,6 +70,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <button id="guardar" class="ancho">Guardar lote</button>
 <button id="venta" class="alt ancho">Etiqueta de venta (PDF)</button>
 <button id="analisis" class="alt ancho">Análisis de laboratorio (PDF)</button>
+<button id="otra" class="alt ancho">Nueva cata de este lote</button>
 <button id="borrar" class="rojo ancho">Eliminar lote</button>
 </section>
 
@@ -98,7 +99,9 @@ const hoy=()=>new Date().toLocaleDateString('en-CA');
 const fecha=t=>(t.tueste||hoy()).split('-').reverse().join('-');
 const cuando=x=>{const d=new Date(x),p=n=>String(n).padStart(2,'0');return p(d.getDate())+'-'+p(d.getMonth()+1)+'-'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes())};
 const letra=i=>(i>25?letra(Math.floor(i/26)-1):'')+String.fromCharCode(65+i%26);
-const campos=F.map(x=>x[0]);
+const campos=F.map(x=>x[0]).filter(k=>k!=='cata');
+const veces=n=>'Catado '+n+(n===1?' vez':' veces');
+function conteo(l){$('veces').hidden=!(l&&l.catas);if(l&&l.catas)$('veces').textContent=veces(l.catas);I.cata.value=l?.datos.cata||'';$('otra').hidden=!l}
 let actual={},original={},report='';
 let avisoT;const aviso=m=>{$('aviso').textContent=m;clearTimeout(avisoT);avisoT=setTimeout(()=>$('aviso').textContent='',5000)};
 const num=v=>{const s=String(v??'').trim().replace(',','.');return s===''?NaN:Number(s)};
@@ -132,7 +135,7 @@ const I={};
 const GRUPOS=[['Datos del lote',['pp','pg','nombre','variedad','proceso','ingreso','cata','tipo','lote']],['Muestra y pesos',['muestra','pilado','malla','mano','densi','base','oro']],['Laboratorio',['hum1','temp1','hum2','temp2','aw','gl','kghl']],['Secado y otros',['secado','brix','fir','preparado','silo','tueste']]];
 GRUPOS.forEach(([titulo,claves])=>{const h=document.createElement('h2');h.textContent=titulo;const c=document.createElement('div');c.className='carta g';$('form').append(h,c);
 claves.forEach(k=>{const[,t,full]=F.find(x=>x[0]===k);const l=document.createElement('label'),n=document.createElement(k==='tipo'?'select':'input');l.textContent=t;if(full)l.className='full';
-if(k==='tipo'){n.add(new Option('Pergamino'));n.add(new Option('Bellota'))}else if(nums.includes(k))n.inputMode='decimal';if(k==='tueste')n.type='date';if(k==='kghl')n.readOnly=true;
+if(k==='tipo'){n.add(new Option('Pergamino'));n.add(new Option('Bellota'))}else if(nums.includes(k))n.inputMode='decimal';if(k==='tueste')n.type='date';if(k==='kghl')n.readOnly=true;if(k==='cata'){n.readOnly=true;n.placeholder='Automático'}
 l.append(n);c.append(l);I[k]=n;
 n.oninput=n.onchange=()=>{actual[k]=n.value;if(k==='gl'){const g=num(n.value);I.kghl.value=actual.kghl=isNaN(g)?'':String(+(g/10).toFixed(2))}calc()}})});
 $('fechat').append(I.tueste.parentNode);
@@ -163,14 +166,14 @@ const sucio=()=>lleno(actual)&&pendiente().length>0;
 function ver(v){['buscar','lote','admin'].forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));window.scrollTo(0,0)}
 function abrir(l){if(sucio()&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
 actual=l?{...l.datos,_id:l.id,_n:l.n}:{};original=l?{...l.datos}:{};
-campos.forEach(k=>I[k].value=actual[k]||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Lote N° '+l.n:'Nuevo lote';$('borrar').hidden=!l;calc();ver('lote')}
+campos.forEach(k=>I[k].value=actual[k]||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Lote N° '+l.n:'Nuevo lote';$('borrar').hidden=!l;conteo(l);calc();ver('lote')}
 async function guardar(){
 if(!lleno(actual)){aviso('Llena los datos del lote.');return false}
 if(actual._id&&!pendiente().length)return true;
 if(!actual.tueste)actual.tueste=hoy();
 actual._nid=actual._nid||actual._id||nuevoId();
 const t=actual,j=await api('guardar',{id:t._nid,cambios:Object.fromEntries(pendiente().map(k=>[k,String(t[k]||'')]))});
-Object.assign(t,j.datos,{_id:j.id,_n:j.n});original={...j.datos};$('cual').textContent='Lote N° '+j.n;$('borrar').hidden=false;
+delete t.cata;Object.assign(t,j.datos,{_id:j.id,_n:j.n});conteo(j);original={...j.datos};$('cual').textContent='Lote N° '+j.n;$('borrar').hidden=false;
 if(elegidos.has(j.id))elegidos.set(j.id,j);
 buscar().catch(()=>{});return true}
 async function eliminar(l){
@@ -201,7 +204,7 @@ function fila(l){const t=l.datos,c=document.createElement('div');c.className='ca
 const k=document.createElement('input');k.type='checkbox';k.checked=elegidos.has(l.id);k.setAttribute('aria-label','Elegir lote '+l.n);k.onchange=()=>{k.checked?elegidos.set(l.id,l):elegidos.delete(l.id);pintarSeleccion()};
 const b=document.createElement('button');b.className='abrir';
 const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
-const m=document.createElement('small');m.textContent=['N° '+l.n,t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
+const m=document.createElement('small');m.textContent=['N° '+l.n,l.catas&&'cata '+t.cata+' · '+veces(l.catas).toLowerCase(),t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
 b.append(s,m);b.onclick=()=>abrir(l);
 const a=document.createElement('div');a.className='acciones';
 [['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Eliminar','rojo',()=>eliminar(l)]].forEach(([x,cl,fn])=>{const n=document.createElement('button');n.textContent=x;n.className=cl;n.onclick=fn;a.append(n)});
@@ -222,6 +225,9 @@ $('limpiar').onclick=()=>{elegidos.clear();pintarSeleccion();buscar().catch(e=>a
 $('guardar').onclick=async()=>{$('guardar').disabled=true;try{if(await guardar())aviso('Guardado.')}catch(e){aviso('No se guardó: '+e.message)}$('guardar').disabled=false};
 $('venta').onclick=()=>delForm(etiquetas);
 $('analisis').onclick=()=>delForm(laboratorio);
+$('otra').onclick=async()=>{try{if(!await guardar())return}catch(e){aviso('No se guardó: '+e.message);return}
+const base=Object.fromEntries(['pp','pg','nombre','variedad','proceso','ingreso','tipo','lote'].map(k=>[k,actual[k]||'']));
+abrir(null);Object.assign(actual,base);campos.forEach(k=>{if(base[k])I[k].value=base[k]});calc();aviso('Llena la nueva cata y toca Guardar.')};
 $('borrar').onclick=()=>eliminar({id:actual._id,n:actual._n,datos:original});
 // --- administrador ---
 let vistosLog=0;
