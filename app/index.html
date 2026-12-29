@@ -55,7 +55,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <button id="labpdf" class="alt ancho">Análisis de laboratorio (PDF)</button>
 <button id="limpiar" class="alt ancho">Quitar selección</button>
 </div>
-<h2 id="titulo">Lotes recientes</h2>
+<h2 id="titulo">Lotes</h2>
 <div id="lista"></div>
 <button id="mas" class="alt ancho" hidden>Ver más</button>
 <details class="carta" style="margin-top:22px"><summary>Instalar en el celular</summary><p>iPhone: abre en Safari, toca Compartir y luego “Agregar a inicio”.</p><p>Android: abre en Chrome, toca ⋮ y luego “Instalar app”.</p></details>
@@ -116,6 +116,7 @@ const hoy=()=>new Date().toLocaleDateString('en-CA');
 const fecha=t=>(t.tueste||hoy()).split('-').reverse().join('-');
 const cuando=x=>{const d=new Date(x),p=n=>String(n).padStart(2,'0');return p(d.getDate())+'-'+p(d.getMonth()+1)+'-'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes())};
 const letra=i=>(i>25?letra(Math.floor(i/26)-1):'')+String.fromCharCode(65+i%26);
+const dos=n=>String(n).padStart(2,'0');
 const campos=F.map(x=>x[0]).filter(k=>k!=='cata');
 const veces=n=>'Catado '+n+(n===1?' vez':' veces');
 function conteo(l){$('veces').hidden=!(l&&l.catas);if(l&&l.catas)$('veces').textContent=veces(l.catas);I.cata.value=l?.datos.cata||'';$('otra').hidden=!l}
@@ -183,7 +184,7 @@ const sucio=()=>lleno(actual)&&pendiente().length>0;
 function ver(v){['buscar','lote','catas','dia','admin'].forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));window.scrollTo(0,0)}
 function abrir(l){if(sucio()&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
 actual=l?{...l.datos,_id:l.id,_n:l.n}:{};original=l?{...l.datos}:{};
-campos.forEach(k=>I[k].value=actual[k]||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Lote N° '+l.n:'';$('cual').hidden=!l;$('borrar').hidden=!l;conteo(l);calc();ver('lote')}
+campos.forEach(k=>I[k].value=actual[k]||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Lote N° '+dos(l.n):'';$('cual').hidden=!l;$('borrar').hidden=!l;conteo(l);calc();ver('lote')}
 async function guardar(){
 if(!lleno(actual)){aviso('Llena los datos del lote.');return false}
 if(actual._id&&!pendiente().length)return true;
@@ -197,7 +198,7 @@ else if(!confirm('¿Corregir '+antes+'? Sus datos anteriores se reemplazan.'))re
 else corregir=true}
 actual._nid=actual._nid||actual._id||nuevoId();
 const t=actual,j=await api('guardar',{id:t._nid,corregir,cambios:Object.fromEntries(pendiente().map(k=>[k,String(t[k]||'')]))});
-delete t.cata;Object.assign(t,j.datos,{_id:j.id,_n:j.n,_nid:j.id});conteo(j);original={...j.datos};$('cual').textContent='Lote N° '+j.n;$('cual').hidden=false;$('borrar').hidden=false;
+delete t.cata;Object.assign(t,j.datos,{_id:j.id,_n:j.n,_nid:j.id});conteo(j);original={...j.datos};$('cual').textContent='Lote N° '+dos(j.n);$('cual').hidden=false;$('borrar').hidden=false;
 if(elegidos.has(j.id))elegidos.set(j.id,j);
 buscar().catch(()=>{});return true}
 async function eliminar(l){
@@ -228,7 +229,7 @@ function fila(l){const t=l.datos,c=document.createElement('div');c.className='ca
 const k=document.createElement('input');k.type='checkbox';k.checked=elegidos.has(l.id);k.setAttribute('aria-label','Elegir lote '+l.n);k.onchange=()=>{k.checked?elegidos.set(l.id,l):elegidos.delete(l.id);pintarSeleccion()};
 const b=document.createElement('button');b.className='abrir';
 const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
-const m=document.createElement('small');m.textContent=['N° '+l.n,l.catas&&veces(l.catas).toLowerCase(),t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
+const m=document.createElement('small');m.textContent=['N° '+dos(l.n),l.catas&&veces(l.catas).toLowerCase(),t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
 b.append(s,m);b.onclick=()=>abrir(l);
 const a=document.createElement('div');a.className='acciones';
 [['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Eliminar','rojo',()=>eliminar(l)]].forEach(([x,cl,fn])=>{const n=document.createElement('button');n.textContent=x;n.className=cl;n.onclick=fn;a.append(n)});
@@ -239,7 +240,7 @@ const j=await api('buscar',{q,desde:mas?vistos.length:0});if(n!==turno)return;
 vistos=mas?vistos.concat(j.lotes):j.lotes;
 const box=$('lista');if(!mas)box.textContent='';j.lotes.forEach(l=>box.append(fila(l)));
 if(!vistos.length)box.textContent=q?'No se encontró ningún lote.':'Todavía no hay lotes. Toca “Nuevo lote”.';
-$('titulo').textContent=q?'Resultados':'Lotes recientes';$('mas').hidden=!j.hayMas;
+$('titulo').textContent=q?'Resultados':'Lotes';$('mas').hidden=!j.hayMas;
 $('panel').hidden=j.rol!=='admin';$('entrar').hidden=j.rol==='admin'}
 let espera;$('q').oninput=()=>{clearTimeout(espera);if($('q').value.trim().toLowerCase()==='#admin'){$('q').value='';abrirAdmin();return}espera=setTimeout(()=>buscar().catch(e=>aviso(e.message)),450)};
 $('mas').onclick=()=>buscar(true).catch(e=>aviso(e.message));
@@ -255,7 +256,7 @@ async function catar(id){const nota=prompt('Registrar una cata. Nota o puntaje (
 const j=await api('catar',{id,nota});aviso('Cata registrada. '+veces(j.catas)+'.');return j}
 function tarjetaCata(l){const t=l.datos,c=document.createElement('div');c.className='carta';
 const pinta=j=>{c.textContent='';const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
-const m=document.createElement('div');m.textContent=['N° '+j.n,t.pp&&'PP '+t.pp,t.proceso].filter(Boolean).join(' · ');
+const m=document.createElement('div');m.textContent=['N° '+dos(j.n),t.pp&&'PP '+t.pp,t.proceso].filter(Boolean).join(' · ');
 const v=document.createElement('div');v.className='big';v.textContent=veces(j.catas);
 const h=document.createElement('div');
 const boton=(x,cl,fn)=>{const b=document.createElement('button');b.textContent=x;b.className=cl+' ancho';b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){aviso(e.message)}b.disabled=false};return b};

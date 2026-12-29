@@ -27,6 +27,7 @@ export class Almacen extends DurableObject {
     this.sql.exec("CREATE VIRTUAL TABLE IF NOT EXISTS indice USING fts5(texto)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS registro (i INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, quien TEXT, accion TEXT, lote TEXT, cambios TEXT)");
     this.recuperar();
+    this.numerar();
   }
   // Recupera, una sola vez, los lotes que quedaron escritos encima de otro (les cambiaron el PP).
   recuperar() {
@@ -46,8 +47,23 @@ export class Almacen extends DurableObject {
       });
     }
   }
+  // Número visible del lote: 1, 2, 3... en el orden en que se ingresaron.
+  numerar() {
+    if (this.filas("PRAGMA table_info(lotes)").some(c => c.name === "num")) return;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("ALTER TABLE lotes ADD COLUMN num INTEGER");
+      const ingreso = f => this.filas("SELECT min(t) AS t FROM registro WHERE accion IN ('creó', 'editó') AND lote = ?", nombreDe(JSON.parse(f.datos)))[0].t || f.creado;
+      this.filas("SELECT * FROM lotes WHERE borrado IS NULL").map(f => ({ f, t: ingreso(f) })).sort((a, b) => a.t - b.t || a.f.n - b.f.n)
+        .forEach(({ f }, i) => {
+          this.sql.exec("UPDATE lotes SET num = ? WHERE n = ?", i + 1, f.n);
+          this.indexar(f.n, JSON.parse(f.datos));
+        });
+      this.sql.exec("CREATE INDEX IF NOT EXISTS por_num ON lotes (num) WHERE borrado IS NULL");
+    });
+  }
   indexar(n, datos) {
-    const texto = limpio([n, datos.pp, datos.pg, datos.nombre, datos.variedad, datos.proceso, datos.ingreso, datos.tueste].filter(Boolean).join(" "));
+    const num = this.filas("SELECT * FROM lotes WHERE n = ?", n)[0]?.num || n;
+    const texto = limpio([num, datos.pp, datos.pg, datos.nombre, datos.variedad, datos.proceso, datos.ingreso, datos.tueste].filter(Boolean).join(" "));
     this.sql.exec("DELETE FROM indice WHERE rowid = ?", n);
     this.sql.exec("INSERT INTO indice (rowid, texto) VALUES (?, ?)", n, texto);
   }
@@ -58,7 +74,7 @@ export class Almacen extends DurableObject {
     const c = this.filas("SELECT count(*) AS total, max(t) AS ultima FROM catas WHERE lote = ?", f.id)[0];
     delete datos.cata;
     if (c.total) datos.cata = String(c.total);
-    return { id: f.id, n: f.n, editado: f.editado, catas: c.total, ultima: c.ultima, datos };
+    return { id: f.id, n: f.num || f.n, editado: f.editado, catas: c.total, ultima: c.ultima, datos };
   }
   anotar(quien, accion, lote, cambios = []) {
     this.sql.exec("INSERT INTO registro (t, quien, accion, lote, cambios) VALUES (?, ?, ?, ?, ?)", Date.now(), quien, accion, lote, JSON.stringify(cambios));
@@ -78,15 +94,15 @@ export class Almacen extends DurableObject {
       const palabras = limpio(p.q || "").match(/[a-z0-9]+/g) || [];
       const desde = Math.max(0, Math.floor(Number(p.desde) || 0));
       const filas = palabras.length
-        ? this.filas("SELECT l.* FROM indice JOIN lotes l ON l.n = indice.rowid WHERE indice MATCH ? AND l.borrado IS NULL ORDER BY l.n DESC LIMIT ? OFFSET ?", palabras.map(x => '"' + x + '"*').join(" "), POR_PAGINA + 1, desde)
-        : this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY editado DESC LIMIT ? OFFSET ?", POR_PAGINA + 1, desde);
+        ? this.filas("SELECT l.* FROM indice JOIN lotes l ON l.n = indice.rowid WHERE indice MATCH ? AND l.borrado IS NULL ORDER BY l.num LIMIT ? OFFSET ?", palabras.map(x => '"' + x + '"*').join(" "), POR_PAGINA + 1, desde)
+        : this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY num LIMIT ? OFFSET ?", POR_PAGINA + 1, desde);
       return json({ rol, lotes: filas.slice(0, POR_PAGINA).map(f => this.salida(f)), hayMas: filas.length > POR_PAGINA });
     }
 
     if (p.accion === "dia") {
       const ini = Number(p.ini) || 0, fin = Number(p.fin) || 0;
-      const lotes = this.filas("SELECT * FROM lotes WHERE creado >= ? AND creado < ? AND borrado IS NULL ORDER BY creado LIMIT 200", ini, fin).map(f => this.salida(f));
-      const catas = this.filas("SELECT c.t, c.nota, l.n, l.datos FROM catas c JOIN lotes l ON l.id = c.lote WHERE c.t >= ? AND c.t < ? AND l.borrado IS NULL ORDER BY c.t LIMIT 500", ini, fin)
+      const lotes = this.filas("SELECT * FROM lotes WHERE creado >= ? AND creado < ? AND borrado IS NULL ORDER BY num LIMIT 200", ini, fin).map(f => this.salida(f));
+      const catas = this.filas("SELECT c.t, c.nota, l.num AS n, l.datos FROM catas c JOIN lotes l ON l.id = c.lote WHERE c.t >= ? AND c.t < ? AND l.borrado IS NULL ORDER BY c.t LIMIT 500", ini, fin)
         .map(c => ({ t: c.t, nota: c.nota, n: c.n, lote: nombreDe(JSON.parse(c.datos)) }));
       return json({ lotes, catas });
     }
@@ -109,6 +125,7 @@ export class Almacen extends DurableObject {
       if (cambios.length || !previo) {
         this.ctx.storage.transactionSync(() => {
           this.sql.exec("INSERT INTO lotes (id, datos, editado, creado) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET datos = excluded.datos, editado = excluded.editado", id, JSON.stringify(datos), Date.now(), Date.now());
+          this.sql.exec("UPDATE lotes SET num = (SELECT coalesce(max(num), 0) + 1 FROM lotes WHERE borrado IS NULL) WHERE id = ? AND num IS NULL", id);
           this.indexar(this.uno(id).n, datos);
           this.anotar(quien, previo ? "editó" : "creó", nombreDe(datos), cambios);
         });
