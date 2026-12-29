@@ -310,6 +310,13 @@ if(v==='buscar')buscar().catch(e=>aviso(e.message));
 if(v==='catas')verCatas().catch(e=>aviso(e.message));
 if(v==='dia')verDia().catch(e=>aviso(e.message));
 if(v==='admin'&&clave)registro().catch(e=>aviso(e.message))});
+// Actualización automática: si hay una versión nueva se recarga sola, nunca con datos sin guardar.
+let version=null;
+async function revisarVersion(){try{const r=await fetch('./',{cache:'no-store'});if(!r.ok)return;const t=await r.text();
+if(version===null){version=t;return}
+if(t!==version&&!sucio()&&!elegidos.size)location.reload()}catch(e){}}
+revisarVersion();setInterval(()=>{if(!document.hidden)revisarVersion()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)revisarVersion()});
 window.addEventListener('beforeunload',e=>{if(sucio())e.preventDefault()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 buscar().catch(e=>{if(clave){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
