@@ -70,8 +70,15 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <button id="guardar" class="ancho">Guardar lote</button>
 <button id="venta" class="alt ancho">Etiqueta de venta (PDF)</button>
 <button id="analisis" class="alt ancho">Análisis de laboratorio (PDF)</button>
-<button id="otra" class="alt ancho">Nueva cata de este lote</button>
+<button id="otra" class="alt ancho">Registrar cata</button>
 <button id="borrar" class="rojo ancho">Eliminar lote</button>
+</section>
+
+<section id="v-catas" hidden>
+<input id="qc" type="search" placeholder="Buscar muestra por PP, PG o nombre" aria-label="Buscar muestra" autocomplete="off">
+<h2>Catas</h2>
+<div id="listacatas"></div>
+<button id="mascatas" class="alt ancho" hidden>Ver más</button>
 </section>
 
 <section id="v-admin" hidden>
@@ -86,6 +93,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <nav>
 <button data-v="buscar" aria-current="page">Buscar</button>
 <button data-v="lote">Nuevo lote</button>
+<button data-v="catas">Catas</button>
 <button data-v="admin">Admin</button>
 </nav>
 <script src="jspdf.js"></script>
@@ -163,7 +171,7 @@ if(!r.ok)throw new Error(j.error||'Error '+r.status);return j}
 const nuevoId=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
 const pendiente=()=>campos.filter(k=>(actual[k]||'')!==(original[k]||''));
 const sucio=()=>lleno(actual)&&pendiente().length>0;
-function ver(v){['buscar','lote','admin'].forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));window.scrollTo(0,0)}
+function ver(v){['buscar','lote','catas','admin'].forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));window.scrollTo(0,0)}
 function abrir(l){if(sucio()&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
 actual=l?{...l.datos,_id:l.id,_n:l.n}:{};original=l?{...l.datos}:{};
 campos.forEach(k=>I[k].value=actual[k]||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Lote N° '+l.n:'Nuevo lote';$('borrar').hidden=!l;conteo(l);calc();ver('lote')}
@@ -204,7 +212,7 @@ function fila(l){const t=l.datos,c=document.createElement('div');c.className='ca
 const k=document.createElement('input');k.type='checkbox';k.checked=elegidos.has(l.id);k.setAttribute('aria-label','Elegir lote '+l.n);k.onchange=()=>{k.checked?elegidos.set(l.id,l):elegidos.delete(l.id);pintarSeleccion()};
 const b=document.createElement('button');b.className='abrir';
 const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
-const m=document.createElement('small');m.textContent=['N° '+l.n,l.catas&&'cata '+t.cata+' · '+veces(l.catas).toLowerCase(),t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
+const m=document.createElement('small');m.textContent=['N° '+l.n,l.catas&&veces(l.catas).toLowerCase(),t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
 b.append(s,m);b.onclick=()=>abrir(l);
 const a=document.createElement('div');a.className='acciones';
 [['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Eliminar','rojo',()=>eliminar(l)]].forEach(([x,cl,fn])=>{const n=document.createElement('button');n.textContent=x;n.className=cl;n.onclick=fn;a.append(n)});
@@ -225,10 +233,28 @@ $('limpiar').onclick=()=>{elegidos.clear();pintarSeleccion();buscar().catch(e=>a
 $('guardar').onclick=async()=>{$('guardar').disabled=true;try{if(await guardar())aviso('Guardado.')}catch(e){aviso('No se guardó: '+e.message)}$('guardar').disabled=false};
 $('venta').onclick=()=>delForm(etiquetas);
 $('analisis').onclick=()=>delForm(laboratorio);
-$('otra').onclick=async()=>{try{if(!await guardar())return}catch(e){aviso('No se guardó: '+e.message);return}
-const base=Object.fromEntries(['pp','pg','nombre','variedad','proceso','ingreso','tipo','lote'].map(k=>[k,actual[k]||'']));
-abrir(null);Object.assign(actual,base);campos.forEach(k=>{if(base[k])I[k].value=base[k]});calc();aviso('Llena la nueva cata y toca Guardar.')};
 $('borrar').onclick=()=>eliminar({id:actual._id,n:actual._n,datos:original});
+// --- catas ---
+async function catar(id){const nota=prompt('Registrar una cata. Nota o puntaje (opcional):','');if(nota===null)return null;
+const j=await api('catar',{id,nota});aviso('Cata registrada. '+veces(j.catas)+'.');return j}
+function tarjetaCata(l){const t=l.datos,c=document.createElement('div');c.className='carta';
+const pinta=j=>{c.textContent='';const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
+const m=document.createElement('div');m.textContent=['N° '+j.n,t.pp&&'PP '+t.pp,t.proceso].filter(Boolean).join(' · ');
+const v=document.createElement('div');v.className='big';v.textContent=veces(j.catas);
+const h=document.createElement('div');
+const boton=(x,cl,fn)=>{const b=document.createElement('button');b.textContent=x;b.className=cl+' ancho';b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){aviso(e.message)}b.disabled=false};return b};
+const historial=d=>{h.textContent='';d.lista.forEach(x=>{const f=document.createElement('p');f.textContent=cuando(x.t)+(x.nota?' · '+x.nota:'')+' ';
+const q=document.createElement('button');q.className='alt';q.textContent='Quitar';q.onclick=async()=>{if(!confirm('¿Quitar esta cata?'))return;try{const r=await api('quitarCata',{id:l.id,i:x.i});pinta(r);c.historial(r)}catch(e){aviso(e.message)}};f.append(q);h.append(f)})};
+c.historial=historial;c.append(s,m,v,boton('Registrar cata','',async()=>{const r=await catar(l.id);if(r){pinta(r);c.historial(r)}}));
+if(j.catas)c.append(boton('Ver fechas','alt',async()=>c.historial(await api('catas',{id:l.id}))),h);else c.append(h)};
+pinta(l);return c}
+let catasVistas=0,turnoCatas=0,esperaCatas;
+async function verCatas(mas){const q=$('qc').value.trim(),n=++turnoCatas,j=await api('buscar',{q,desde:mas?catasVistas:0});if(n!==turnoCatas)return;
+const box=$('listacatas');if(!mas){box.textContent='';catasVistas=0}catasVistas+=j.lotes.length;j.lotes.forEach(l=>box.append(tarjetaCata(l)));
+if(!catasVistas)box.textContent=q?'No se encontró ninguna muestra.':'Todavía no hay muestras.';$('mascatas').hidden=!j.hayMas}
+$('qc').oninput=()=>{clearTimeout(esperaCatas);esperaCatas=setTimeout(()=>verCatas().catch(e=>aviso(e.message)),450)};
+$('mascatas').onclick=()=>verCatas(true).catch(e=>aviso(e.message));
+$('otra').onclick=async()=>{try{if(!await guardar())return;const j=await catar(actual._id);if(j){actual.cata=original.cata=j.datos.cata;conteo(j);buscar().catch(()=>{})}}catch(e){aviso(e.message)}};
 // --- administrador ---
 let vistosLog=0;
 async function registro(mas){const j=await api('historial',{desde:mas?vistosLog:0}),nom=Object.fromEntries(F.map(x=>[x[0],x[1]])),box=$('registro');
@@ -244,6 +270,7 @@ $('maslog').onclick=()=>registro(true).catch(e=>aviso(e.message));
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{const v=b.dataset.v;
 if(v==='lote'){abrir(null);return}ver(v);
 if(v==='buscar')buscar().catch(e=>aviso(e.message));
+if(v==='catas')verCatas().catch(e=>aviso(e.message));
 if(v==='admin'&&clave)registro().catch(e=>aviso(e.message))});
 window.addEventListener('beforeunload',e=>{if(sucio())e.preventDefault()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});

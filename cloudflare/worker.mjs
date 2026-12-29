@@ -3,7 +3,6 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 const CAMPOS = ["pp","pg","nombre","variedad","proceso","ingreso","tipo","muestra","pilado","hum1","temp1","malla","mano","densi","base","hum2","temp2","aw","gl","kghl","oro","secado","brix","lote","fir","preparado","silo","tueste"];
 const POR_PAGINA = 30;
-const PP = "lower(trim(json_extract(datos, '$.pp')))";
 const json = (c, status = 200) => new Response(JSON.stringify(c), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const igual = (a, b) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 const limpio = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -16,24 +15,20 @@ export class Almacen extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS lotes (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, datos TEXT NOT NULL, editado INTEGER NOT NULL, borrado INTEGER)");
     this.sql.exec("CREATE INDEX IF NOT EXISTS recientes ON lotes (editado DESC) WHERE borrado IS NULL");
-    this.sql.exec("CREATE INDEX IF NOT EXISTS por_pp ON lotes (" + PP + ") WHERE borrado IS NULL");
+    this.sql.exec("DROP INDEX IF EXISTS por_pp");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS catas (i INTEGER PRIMARY KEY AUTOINCREMENT, lote TEXT NOT NULL, t INTEGER NOT NULL, quien TEXT, nota TEXT)");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS catas_lote ON catas (lote)");
     this.sql.exec("CREATE VIRTUAL TABLE IF NOT EXISTS indice USING fts5(texto)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS registro (i INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, quien TEXT, accion TEXT, lote TEXT, cambios TEXT)");
   }
   filas(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
   uno(id) { return idValido(id) ? this.filas("SELECT * FROM lotes WHERE id = ?", id)[0] : undefined; }
-  // Cada análisis guardado con el mismo PP cuenta como una cata.
   salida(f) {
     const datos = JSON.parse(f.datos);
-    const pp = String(datos.pp || "").trim();
-    let catas = 0;
+    const c = this.filas("SELECT count(*) AS total, max(t) AS ultima FROM catas WHERE lote = ?", f.id)[0];
     delete datos.cata;
-    if (pp) {
-      const c = this.filas("SELECT count(*) AS total, sum(n <= ?) AS esta FROM lotes WHERE borrado IS NULL AND " + PP + " = lower(?)", f.n, pp)[0];
-      catas = c.total;
-      datos.cata = String(c.esta);
-    }
-    return { id: f.id, n: f.n, editado: f.editado, catas, datos };
+    if (c.total) datos.cata = String(c.total);
+    return { id: f.id, n: f.n, editado: f.editado, catas: c.total, ultima: c.ultima, datos };
   }
   anotar(quien, accion, lote, cambios = []) {
     this.sql.exec("INSERT INTO registro (t, quien, accion, lote, cambios) VALUES (?, ?, ?, ?, ?)", Date.now(), quien, accion, lote, JSON.stringify(cambios));
@@ -80,6 +75,22 @@ export class Almacen extends DurableObject {
         });
       }
       return json(this.salida(this.uno(p.id)));
+    }
+
+    if (["catar", "catas", "quitarCata"].includes(p.accion)) {
+      const f = this.uno(p.id);
+      if (!f || f.borrado) return json({ error: "Ese lote ya no existe." }, 404);
+      const lote = nombreDe(JSON.parse(f.datos));
+      if (p.accion === "catar") {
+        const nota = String(p.nota || "").slice(0, 300);
+        this.sql.exec("INSERT INTO catas (lote, t, quien, nota) VALUES (?, ?, ?, ?)", f.id, Date.now(), quien, nota);
+        this.anotar(quien, "registró una cata de", lote + (nota ? " (" + nota + ")" : ""));
+      }
+      if (p.accion === "quitarCata" && this.filas("SELECT i FROM catas WHERE i = ? AND lote = ?", Number(p.i) || 0, f.id).length) {
+        this.sql.exec("DELETE FROM catas WHERE i = ?", Number(p.i));
+        this.anotar(quien, "quitó una cata de", lote);
+      }
+      return json({ ...this.salida(f), lista: this.filas("SELECT i, t, nota FROM catas WHERE lote = ? ORDER BY i DESC LIMIT 100", f.id) });
     }
 
     if (p.accion === "borrar") {
