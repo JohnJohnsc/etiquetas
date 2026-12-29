@@ -516,7 +516,7 @@ function escalar(d,ox,oy,k=60/68){const X=x=>ox+x*k,Y=y=>oy+y*k;return{
 setFont:(...a)=>d.setFont(...a),setFontSize:z=>d.setFontSize(z*k),getTextWidth:t=>d.getTextWidth(t)/k,
 text:(t,x,y,o)=>d.text(t,X(x),Y(y),o),line:(a,b,c,e)=>d.line(X(a),Y(b),X(c),Y(e)),
 addImage:(i,f,x,y,w,h,...r)=>d.addImage(i,f,X(x),Y(y),w*k,h*k,...r)}}
-const verde=t=>{const m=num(t.muestra),v=num(t.pilado),lot=num(t.lote);let o=num(t.oro);if(isNaN(o))o=v-['malla','mano','densi'].reduce((a,k)=>a+(num(t[k])||0),0);if(!(m>0&&v<=m&&o>=0&&o<=v))return'';return (lot>0?f(lot*o/m)+' lb (':'(')+f(o/m*100)+' %)'};
+const verde=t=>{const m=num(t.muestra),v=num(t.pilado),lot=num(t.lote);let o=num(t.oro);if(isNaN(o))o=v-['malla','mano','densi'].reduce((a,k)=>a+(num(t[k])||0),0);if(!(m>0&&v<=m&&o>=0&&o<=v))return'';return lot>0?f(lot*o/m)+' lb':f(o)+' g'};
 function dibujar(d,t,ox,oy,le='A'){
 d.setFont('helvetica','bold');d.setFontSize(13);d.text('GARRIDO SPECIALTY COFFEE',ox+50,oy+7,{align:'center'});
 fields(t).forEach(([k,x,y,w,v])=>{d.setFont('helvetica','bold');d.setFontSize(10);const l=k.toUpperCase()+':';d.text(l,ox+x,oy+y);const q=x+d.getTextWidth(l)+1;d.line(ox+q,oy+y+.6,ox+x+w,oy+y+.6);d.setFont('helvetica','normal');let z=10;while(z>4&&d.getTextWidth(v)>x+w-q)d.setFontSize(--z);d.text(v,ox+(q+x+w)/2,oy+y,{align:'center'})});
