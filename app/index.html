@@ -45,7 +45,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 </style>
 </head>
 <body>
-<header><b>GARRIDO</b><span>SPECIALTY COFFEE</span></header>
+<header id="marca"><b>GARRIDO</b><span>SPECIALTY COFFEE</span></header>
 <main>
 <section id="v-buscar">
 <input id="q" type="search" placeholder="Buscar por PP, PG, nombre o proceso" aria-label="Buscar lote" autocomplete="off">
@@ -58,6 +58,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <h2 id="titulo">Lotes recientes</h2>
 <div id="lista"></div>
 <button id="mas" class="alt ancho" hidden>Ver más</button>
+<details class="carta" style="margin-top:22px"><summary>Instalar en el celular</summary><p>iPhone: abre en Safari, toca Compartir y luego “Agregar a inicio”.</p><p>Android: abre en Chrome, toca ⋮ y luego “Instalar app”.</p></details>
 </section>
 
 <section id="v-lote" hidden>
@@ -85,8 +86,6 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <h2>Administrador</h2>
 <form id="entrar" class="carta"><label>Clave<input id="clave" type="password" autocomplete="current-password" required></label><button class="ancho">Entrar</button></form>
 <div id="panel" hidden><button id="salir" class="alt ancho">Salir</button><h2>Registro de movimientos</h2><div id="registro"></div><button id="maslog" class="alt ancho" hidden>Ver más</button></div>
-<h2>Instalar en el celular</h2>
-<div class="carta">iPhone: abre en Safari, toca Compartir y luego “Agregar a inicio”.<br><br>Android: abre en Chrome, toca ⋮ y luego “Instalar app”.</div>
 </section>
 </main>
 <div id="aviso" role="status"></div>
@@ -94,7 +93,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <button data-v="buscar" aria-current="page">Buscar</button>
 <button data-v="lote">Nuevo lote</button>
 <button data-v="catas">Catas</button>
-<button data-v="admin">Admin</button>
+<button data-v="admin" hidden>Admin</button>
 </nav>
 <script src="jspdf.js"></script>
 <script>
@@ -265,7 +264,13 @@ if(!vistosLog)box.textContent='Sin movimientos todavía.';$('maslog').hidden=!j.
 const olvidar=()=>{clave='';try{localStorage.removeItem('admin')}catch(e){}};
 $('entrar').onsubmit=async e=>{e.preventDefault();clave=$('clave').value;
 try{await registro();try{localStorage.setItem('admin',clave)}catch(e){}$('clave').value='';$('panel').hidden=false;$('entrar').hidden=true}catch(x){olvidar();aviso(x.message)}};
-$('salir').onclick=()=>{olvidar();$('registro').textContent='';$('panel').hidden=true;$('entrar').hidden=false};
+$('salir').onclick=()=>{botonAdmin.hidden=true;ver('buscar');olvidar();$('registro').textContent='';$('panel').hidden=true;$('entrar').hidden=false};
+// La pestaña Admin solo se ve en el equipo del administrador.
+const botonAdmin=document.querySelector('nav [data-v=admin]');botonAdmin.hidden=!clave;
+function abrirAdmin(){botonAdmin.hidden=false;ver('admin')}
+let toques=[];$('marca').onclick=()=>{const a=Date.now();toques=toques.filter(x=>a-x<3000).concat(a);if(toques.length>=5){toques=[];abrirAdmin()}};
+if(location.hash==='#admin')abrirAdmin();
+window.addEventListener('hashchange',()=>{if(location.hash==='#admin')abrirAdmin()});
 $('maslog').onclick=()=>registro(true).catch(e=>aviso(e.message));
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{const v=b.dataset.v;
 if(v==='lote'){abrir(null);return}ver(v);
@@ -274,7 +279,7 @@ if(v==='catas')verCatas().catch(e=>aviso(e.message));
 if(v==='admin'&&clave)registro().catch(e=>aviso(e.message))});
 window.addEventListener('beforeunload',e=>{if(sucio())e.preventDefault()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-buscar().catch(e=>{if(clave){olvidar();buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
+buscar().catch(e=>{if(clave){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
 </script>
 </body>
 </html>
