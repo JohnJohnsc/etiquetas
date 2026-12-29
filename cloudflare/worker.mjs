@@ -30,7 +30,7 @@ export class Almacen extends DurableObject {
   }
   // Recupera, una sola vez, los lotes que quedaron escritos encima de otro (les cambiaron el PP).
   recuperar() {
-    for (const e of this.filas("SELECT i, cambios FROM registro WHERE accion = 'editó' AND t < 1798576764000")) {
+    for (const e of this.filas("SELECT i, cambios FROM registro WHERE accion = 'editó' AND t < 1798576894000 ORDER BY i DESC")) {
       const cambios = JSON.parse(e.cambios);
       const pp = cambios.find(([k]) => k === "pp");
       const id = "recuperado-" + e.i;
