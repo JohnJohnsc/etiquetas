@@ -224,7 +224,7 @@ const box=$('lista');if(!mas)box.textContent='';j.lotes.forEach(l=>box.append(fi
 if(!vistos.length)box.textContent=q?'No se encontró ningún lote.':'Todavía no hay lotes. Toca “Nuevo lote”.';
 $('titulo').textContent=q?'Resultados':'Lotes recientes';$('mas').hidden=!j.hayMas;
 $('panel').hidden=j.rol!=='admin';$('entrar').hidden=j.rol==='admin'}
-let espera;$('q').oninput=()=>{clearTimeout(espera);espera=setTimeout(()=>buscar().catch(e=>aviso(e.message)),450)};
+let espera;$('q').oninput=()=>{clearTimeout(espera);if($('q').value.trim().toLowerCase()==='#admin'){$('q').value='';abrirAdmin();return}espera=setTimeout(()=>buscar().catch(e=>aviso(e.message)),450)};
 $('mas').onclick=()=>buscar(true).catch(e=>aviso(e.message));
 $('sueltas').onclick=()=>etiquetas(enOrden());
 $('labpdf').onclick=()=>laboratorio(enOrden());
@@ -268,7 +268,6 @@ $('salir').onclick=()=>{botonAdmin.hidden=true;ver('buscar');olvidar();$('regist
 // La pestaña Admin solo se ve en el equipo del administrador.
 const botonAdmin=document.querySelector('nav [data-v=admin]');botonAdmin.hidden=!clave;
 function abrirAdmin(){botonAdmin.hidden=false;ver('admin')}
-let toques=[];$('marca').onclick=()=>{const a=Date.now();toques=toques.filter(x=>a-x<3000).concat(a);if(toques.length>=5){toques=[];abrirAdmin()}};
 if(location.hash==='#admin')abrirAdmin();
 window.addEventListener('hashchange',()=>{if(location.hash==='#admin')abrirAdmin()});
 $('maslog').onclick=()=>registro(true).catch(e=>aviso(e.message));
