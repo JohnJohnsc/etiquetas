@@ -320,6 +320,9 @@ if(version===null){version=t;return}
 if(t!==version&&!sucio()&&!elegidos.size)location.reload()}catch(e){}}
 revisarVersion();setInterval(()=>{if(!document.hidden)revisarVersion()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)revisarVersion()});
+// La lista se refresca sola, para ver lo que guardan los demás sin cerrar la app.
+const refrescar=()=>{if(!document.hidden&&!$('v-buscar').hidden&&vistos.length<=30&&document.activeElement!==$('q'))buscar().catch(()=>{})};
+setInterval(refrescar,30000);document.addEventListener('visibilitychange',refrescar);
 window.addEventListener('beforeunload',e=>{if(sucio())e.preventDefault()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 buscar().catch(e=>{if(clave){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
