@@ -166,7 +166,7 @@ if(v>m||o>v||o<0){$('warn').textContent='Revisa los pesos: el pilado no puede pa
 const rows=[['Verde total (pilado)',v],['Cascarilla',m-v],['Rechazo malla 20',rej[0]],['Rechazo de mano',rej[1]],['Densimétrica',rej[2]]];
 const resto=v-o-rej[0]-rej[1]-rej[2];if(Math.abs(resto)>.01)rows.push(['Diferencia sin identificar',resto]);
 rows.push([est?'Oro estimado':'Verde premium (oro)',o],['Merma total',m-o]);
-$('big').textContent=lot>0?f(lot*o/m)+' lb':f(o)+' g';
+$('big').textContent=f(o/m*100)+' %'+(lot>0?' · '+f(lot*o/m)+' lb':'');
 rows.forEach(([k,g])=>{const tr=$('tab').insertRow();[k,f(g/m*100)+' %',lot>0?f(lot*g/m)+' lb':f(g)+' g'].forEach(x=>tr.insertCell().textContent=x)});
 }
 // --- servidor ---
