@@ -28,18 +28,19 @@ export class Almacen extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS registro (i INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, quien TEXT, accion TEXT, lote TEXT, cambios TEXT)");
     this.recuperar();
   }
-  // Recupera, una sola vez, los lotes que quedaron escritos encima de otro (cambiaron PP y nombre a la vez).
+  // Recupera, una sola vez, los lotes que quedaron escritos encima de otro (les cambiaron el PP).
   recuperar() {
-    for (const e of this.filas("SELECT i, cambios FROM registro WHERE accion = 'editó' AND t < 1798576421000")) {
-      const antes = Object.fromEntries(JSON.parse(e.cambios).map(([k, a]) => [k, a]));
-      if (!antes.pp || !antes.nombre) continue;
+    for (const e of this.filas("SELECT i, cambios FROM registro WHERE accion = 'editó' AND t < 1798576764000")) {
+      const cambios = JSON.parse(e.cambios);
+      const pp = cambios.find(([k]) => k === "pp");
       const id = "recuperado-" + e.i;
-      if (this.uno(id)) continue;
-      const creado = this.filas("SELECT t, cambios FROM registro WHERE accion = 'creó' AND lote = ? AND i < ? ORDER BY i DESC LIMIT 1", nombreDe(antes), e.i)[0];
-      if (!creado) continue;
-      const datos = Object.fromEntries(JSON.parse(creado.cambios).map(([k, , d]) => [k, d]));
+      if (!pp || !pp[1] || !pp[2] || this.uno(id)) continue;
+      const actual = this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY n").find(f => JSON.parse(f.datos).pp === pp[2]);
+      if (!actual) continue;
+      const datos = JSON.parse(actual.datos);
+      for (const [k, antes] of cambios) { if (antes) datos[k] = antes; else delete datos[k]; }
       this.ctx.storage.transactionSync(() => {
-        this.sql.exec("INSERT INTO lotes (id, datos, editado, creado) VALUES (?, ?, ?, ?)", id, JSON.stringify(datos), Date.now(), creado.t);
+        this.sql.exec("INSERT INTO lotes (id, datos, editado, creado) VALUES (?, ?, ?, ?)", id, JSON.stringify(datos), Date.now(), actual.creado);
         this.indexar(this.uno(id).n, datos);
         this.anotar("Sistema", "recuperó", nombreDe(datos));
       });
@@ -92,9 +93,13 @@ export class Almacen extends DurableObject {
 
     if (p.accion === "guardar") {
       if (!idValido(p.id)) return json({ error: "Lote no válido" }, 400);
-      const previo = this.uno(p.id);
+      let id = p.id, previo = this.uno(id);
       if (previo?.borrado) return json({ error: "Ese lote fue eliminado por otra persona." }, 409);
       const datos = previo ? JSON.parse(previo.datos) : {};
+      // Protección: si cambia el PP de un lote guardado, se guarda como lote nuevo y el anterior no se toca,
+      // salvo que la persona confirme que está corrigiendo (p.corregir).
+      const ppNuevo = typeof p.cambios?.pp === "string" ? p.cambios.pp.trim() : "";
+      if (previo && datos.pp && ppNuevo && ppNuevo !== datos.pp.trim() && p.corregir !== true) { id = crypto.randomUUID(); previo = undefined; }
       const cambios = [];
       for (const k of CAMPOS) {
         if (typeof p.cambios?.[k] !== "string") continue;
@@ -103,12 +108,12 @@ export class Almacen extends DurableObject {
       }
       if (cambios.length || !previo) {
         this.ctx.storage.transactionSync(() => {
-          this.sql.exec("INSERT INTO lotes (id, datos, editado, creado) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET datos = excluded.datos, editado = excluded.editado", p.id, JSON.stringify(datos), Date.now(), Date.now());
-          this.indexar(this.uno(p.id).n, datos);
+          this.sql.exec("INSERT INTO lotes (id, datos, editado, creado) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET datos = excluded.datos, editado = excluded.editado", id, JSON.stringify(datos), Date.now(), Date.now());
+          this.indexar(this.uno(id).n, datos);
           this.anotar(quien, previo ? "editó" : "creó", nombreDe(datos), cambios);
         });
       }
-      return json(this.salida(this.uno(p.id)));
+      return json(this.salida(this.uno(id)));
     }
 
     if (["catar", "catas", "quitarCata"].includes(p.accion)) {

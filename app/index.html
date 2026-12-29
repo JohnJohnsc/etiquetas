@@ -189,13 +189,15 @@ if(!lleno(actual)){aviso('Llena los datos del lote.');return false}
 if(actual._id&&!pendiente().length)return true;
 if(!actual.tueste)actual.tueste=hoy();
 // Si cambia el PP o el nombre de un lote ya guardado, casi siempre es otro lote: se pregunta antes de escribir encima.
+let corregir=false;
 const otro=actual._id&&['pp','nombre'].some(k=>original[k]&&(actual[k]||'').trim()!==original[k].trim());
 if(otro){const antes=(original.nombre||'sin nombre')+(original.pp?' (PP '+original.pp+')':'');
 if(confirm('Cambiaste el PP o el nombre de '+antes+'.\n\n¿Es OTRO lote?\n\nAceptar: guardarlo como lote nuevo (el anterior se conserva).\nCancelar: decidir si corriges el anterior.')){delete actual._id;delete actual._n;delete actual._nid;original={}}
-else if(!confirm('¿Corregir '+antes+'? Sus datos anteriores se reemplazan.'))return false}
+else if(!confirm('¿Corregir '+antes+'? Sus datos anteriores se reemplazan.'))return false;
+else corregir=true}
 actual._nid=actual._nid||actual._id||nuevoId();
-const t=actual,j=await api('guardar',{id:t._nid,cambios:Object.fromEntries(pendiente().map(k=>[k,String(t[k]||'')]))});
-delete t.cata;Object.assign(t,j.datos,{_id:j.id,_n:j.n});conteo(j);original={...j.datos};$('cual').textContent='Lote N° '+j.n;$('cual').hidden=false;$('borrar').hidden=false;
+const t=actual,j=await api('guardar',{id:t._nid,corregir,cambios:Object.fromEntries(pendiente().map(k=>[k,String(t[k]||'')]))});
+delete t.cata;Object.assign(t,j.datos,{_id:j.id,_n:j.n,_nid:j.id});conteo(j);original={...j.datos};$('cual').textContent='Lote N° '+j.n;$('cual').hidden=false;$('borrar').hidden=false;
 if(elegidos.has(j.id))elegidos.set(j.id,j);
 buscar().catch(()=>{});return true}
 async function eliminar(l){
