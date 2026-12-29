@@ -82,6 +82,15 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <button id="mascatas" class="alt ancho" hidden>Ver más</button>
 </section>
 
+<section id="v-dia" hidden>
+<label>Día<input id="dia" type="date"></label>
+<div class="acciones" style="margin-top:8px"><button id="antes" class="alt">Día anterior</button><button id="despues" class="alt">Día siguiente</button></div>
+<h2 id="resumen">Historial</h2>
+<button id="diaventa" class="ancho" hidden>Etiquetas de venta del día (PDF)</button>
+<button id="dialab" class="alt ancho" hidden>Análisis del día (PDF)</button>
+<div id="listadia" style="margin-top:12px"></div>
+</section>
+
 <section id="v-admin" hidden>
 <h2>Administrador</h2>
 <form id="entrar" class="carta"><label>Clave<input id="clave" type="password" autocomplete="current-password" required></label><button class="ancho">Entrar</button></form>
@@ -93,6 +102,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <button data-v="buscar" aria-current="page">Buscar</button>
 <button data-v="lote">Nuevo lote</button>
 <button data-v="catas">Catas</button>
+<button data-v="dia">Historial</button>
 <button data-v="admin" hidden>Admin</button>
 </nav>
 <script src="jspdf.js"></script>
@@ -170,7 +180,7 @@ if(!r.ok)throw new Error(j.error||'Error '+r.status);return j}
 const nuevoId=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
 const pendiente=()=>campos.filter(k=>(actual[k]||'')!==(original[k]||''));
 const sucio=()=>lleno(actual)&&pendiente().length>0;
-function ver(v){['buscar','lote','catas','admin'].forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));window.scrollTo(0,0)}
+function ver(v){['buscar','lote','catas','dia','admin'].forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));window.scrollTo(0,0)}
 function abrir(l){if(sucio()&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
 actual=l?{...l.datos,_id:l.id,_n:l.n}:{};original=l?{...l.datos}:{};
 campos.forEach(k=>I[k].value=actual[k]||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Lote N° '+l.n:'Nuevo lote';$('borrar').hidden=!l;conteo(l);calc();ver('lote')}
@@ -185,7 +195,7 @@ if(elegidos.has(j.id))elegidos.set(j.id,j);
 buscar().catch(()=>{});return true}
 async function eliminar(l){
 if(!confirm('¿Eliminar '+(l.datos.nombre||l.datos.variedad||'este lote')+'? Se quita para todos.'))return;
-try{await api('borrar',{id:l.id});elegidos.delete(l.id);if(actual._id===l.id){actual={};original={};ver('buscar')}pintarSeleccion();await buscar();aviso('Lote eliminado.')}catch(e){aviso(e.message)}}
+try{await api('borrar',{id:l.id});elegidos.delete(l.id);if(actual._id===l.id){actual={};original={};ver('buscar')}pintarSeleccion();await buscar();if(!$('v-dia').hidden)await verDia();aviso('Lote eliminado.')}catch(e){aviso(e.message)}}
 // --- PDF ---
 function bajar(d,nombre){const u=URL.createObjectURL(d.output('blob')),a=document.createElement('a');a.href=u;a.download=nombre;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
 function etiquetas(lotes){if(!lotes.length)return;
@@ -254,11 +264,29 @@ if(!catasVistas)box.textContent=q?'No se encontró ninguna muestra.':'Todavía n
 $('qc').oninput=()=>{clearTimeout(esperaCatas);esperaCatas=setTimeout(()=>verCatas().catch(e=>aviso(e.message)),450)};
 $('mascatas').onclick=()=>verCatas(true).catch(e=>aviso(e.message));
 $('otra').onclick=async()=>{try{if(!await guardar())return;const j=await catar(actual._id);if(j){actual.cata=original.cata=j.datos.cata;conteo(j);buscar().catch(()=>{})}}catch(e){aviso(e.message)}};
+// --- historial por día ---
+let delDia=[],turnoDia=0;
+$('dia').value=hoy();
+const hora=x=>cuando(x).slice(11);
+async function verDia(){const v=$('dia').value||hoy(),n=++turnoDia,[a,m,d]=v.split('-').map(Number);
+const j=await api('dia',{ini:new Date(a,m-1,d).getTime(),fin:new Date(a,m-1,d+1).getTime()});if(n!==turnoDia)return;
+delDia=j.lotes;const box=$('listadia');box.textContent='';
+$('resumen').textContent=j.lotes.length+(j.lotes.length===1?' lote ingresado':' lotes ingresados')+' · '+j.catas.length+(j.catas.length===1?' cata':' catas');
+$('diaventa').hidden=$('dialab').hidden=!delDia.length;
+j.lotes.forEach(l=>box.append(fila(l)));
+if(j.catas.length){const h=document.createElement('h2');h.textContent='Catas del día';box.append(h);
+j.catas.forEach(c=>{const x=document.createElement('div');x.className='carta';x.textContent=hora(c.t)+' · N° '+c.n+' · '+c.lote+(c.nota?' · '+c.nota:'');box.append(x)})}
+if(!j.lotes.length&&!j.catas.length)box.textContent='No hay movimientos este día.'}
+function moverDia(s){const[a,m,d]=($('dia').value||hoy()).split('-').map(Number);$('dia').value=new Date(a,m-1,d+s).toLocaleDateString('en-CA');verDia().catch(e=>aviso(e.message))}
+$('antes').onclick=()=>moverDia(-1);$('despues').onclick=()=>moverDia(1);
+$('dia').onchange=()=>verDia().catch(e=>aviso(e.message));
+$('diaventa').onclick=()=>etiquetas(delDia);
+$('dialab').onclick=()=>laboratorio(delDia);
 // --- administrador ---
 let vistosLog=0;
 async function registro(mas){const j=await api('historial',{desde:mas?vistosLog:0}),nom=Object.fromEntries(F.map(x=>[x[0],x[1]])),box=$('registro');
-if(!mas){box.textContent='';vistosLog=0}vistosLog+=j.movimientos.length;
-j.movimientos.forEach(m=>{const d=document.createElement('div');d.className='carta';d.style.cssText='white-space:pre-line;overflow-wrap:anywhere';
+if(!mas){box.textContent='';delete box.dataset.dia;vistosLog=0}vistosLog+=j.movimientos.length;
+j.movimientos.forEach(m=>{const di=cuando(m.t).slice(0,10);if(box.dataset.dia!==di){box.dataset.dia=di;const h=document.createElement('h2');h.textContent=di;box.append(h)}const d=document.createElement('div');d.className='carta';d.style.cssText='white-space:pre-line;overflow-wrap:anywhere';
 d.textContent=cuando(m.t)+'\n'+m.quien+' '+m.accion+': '+m.lote+m.cambios.map(([k,a,b])=>'\n'+(nom[k]||k)+': '+(a||'(vacío)')+' → '+(b||'(vacío)')).join('');box.append(d)});
 if(!vistosLog)box.textContent='Sin movimientos todavía.';$('maslog').hidden=!j.hayMas}
 const olvidar=()=>{clave='';try{localStorage.removeItem('admin')}catch(e){}};
@@ -275,6 +303,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{const v=b.data
 if(v==='lote'){abrir(null);return}ver(v);
 if(v==='buscar')buscar().catch(e=>aviso(e.message));
 if(v==='catas')verCatas().catch(e=>aviso(e.message));
+if(v==='dia')verDia().catch(e=>aviso(e.message));
 if(v==='admin'&&clave)registro().catch(e=>aviso(e.message))});
 window.addEventListener('beforeunload',e=>{if(sucio())e.preventDefault()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});

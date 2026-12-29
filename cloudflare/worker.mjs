@@ -18,6 +18,12 @@ export class Almacen extends DurableObject {
     this.sql.exec("DROP INDEX IF EXISTS por_pp");
     this.sql.exec("CREATE TABLE IF NOT EXISTS catas (i INTEGER PRIMARY KEY AUTOINCREMENT, lote TEXT NOT NULL, t INTEGER NOT NULL, quien TEXT, nota TEXT)");
     this.sql.exec("CREATE INDEX IF NOT EXISTS catas_lote ON catas (lote)");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS catas_dia ON catas (t)");
+    if (!this.filas("PRAGMA table_info(lotes)").some(c => c.name === "creado")) {
+      this.sql.exec("ALTER TABLE lotes ADD COLUMN creado INTEGER");
+      this.sql.exec("UPDATE lotes SET creado = editado");
+    }
+    this.sql.exec("CREATE INDEX IF NOT EXISTS por_dia ON lotes (creado)");
     this.sql.exec("CREATE VIRTUAL TABLE IF NOT EXISTS indice USING fts5(texto)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS registro (i INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, quien TEXT, accion TEXT, lote TEXT, cambios TEXT)");
   }
@@ -53,6 +59,14 @@ export class Almacen extends DurableObject {
       return json({ rol, lotes: filas.slice(0, POR_PAGINA).map(f => this.salida(f)), hayMas: filas.length > POR_PAGINA });
     }
 
+    if (p.accion === "dia") {
+      const ini = Number(p.ini) || 0, fin = Number(p.fin) || 0;
+      const lotes = this.filas("SELECT * FROM lotes WHERE creado >= ? AND creado < ? AND borrado IS NULL ORDER BY creado LIMIT 200", ini, fin).map(f => this.salida(f));
+      const catas = this.filas("SELECT c.t, c.nota, l.n, l.datos FROM catas c JOIN lotes l ON l.id = c.lote WHERE c.t >= ? AND c.t < ? AND l.borrado IS NULL ORDER BY c.t LIMIT 500", ini, fin)
+        .map(c => ({ t: c.t, nota: c.nota, n: c.n, lote: nombreDe(JSON.parse(c.datos)) }));
+      return json({ lotes, catas });
+    }
+
     if (p.accion === "guardar") {
       if (!idValido(p.id)) return json({ error: "Lote no válido" }, 400);
       const previo = this.uno(p.id);
@@ -66,7 +80,7 @@ export class Almacen extends DurableObject {
       }
       if (cambios.length || !previo) {
         this.ctx.storage.transactionSync(() => {
-          this.sql.exec("INSERT INTO lotes (id, datos, editado) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET datos = excluded.datos, editado = excluded.editado", p.id, JSON.stringify(datos), Date.now());
+          this.sql.exec("INSERT INTO lotes (id, datos, editado, creado) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET datos = excluded.datos, editado = excluded.editado", p.id, JSON.stringify(datos), Date.now(), Date.now());
           const n = this.uno(p.id).n;
           const texto = limpio([n, datos.pp, datos.pg, datos.nombre, datos.variedad, datos.proceso, datos.ingreso, datos.tueste].filter(Boolean).join(" "));
           this.sql.exec("DELETE FROM indice WHERE rowid = ?", n);
