@@ -26,6 +26,29 @@ export class Almacen extends DurableObject {
     this.sql.exec("CREATE INDEX IF NOT EXISTS por_dia ON lotes (creado)");
     this.sql.exec("CREATE VIRTUAL TABLE IF NOT EXISTS indice USING fts5(texto)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS registro (i INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, quien TEXT, accion TEXT, lote TEXT, cambios TEXT)");
+    this.recuperar();
+  }
+  // Recupera, una sola vez, los lotes que quedaron escritos encima de otro (cambiaron PP y nombre a la vez).
+  recuperar() {
+    for (const e of this.filas("SELECT i, cambios FROM registro WHERE accion = 'editó' AND t < 1798576421000")) {
+      const antes = Object.fromEntries(JSON.parse(e.cambios).map(([k, a]) => [k, a]));
+      if (!antes.pp || !antes.nombre) continue;
+      const id = "recuperado-" + e.i;
+      if (this.uno(id)) continue;
+      const creado = this.filas("SELECT t, cambios FROM registro WHERE accion = 'creó' AND lote = ? AND i < ? ORDER BY i DESC LIMIT 1", nombreDe(antes), e.i)[0];
+      if (!creado) continue;
+      const datos = Object.fromEntries(JSON.parse(creado.cambios).map(([k, , d]) => [k, d]));
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec("INSERT INTO lotes (id, datos, editado, creado) VALUES (?, ?, ?, ?)", id, JSON.stringify(datos), Date.now(), creado.t);
+        this.indexar(this.uno(id).n, datos);
+        this.anotar("Sistema", "recuperó", nombreDe(datos));
+      });
+    }
+  }
+  indexar(n, datos) {
+    const texto = limpio([n, datos.pp, datos.pg, datos.nombre, datos.variedad, datos.proceso, datos.ingreso, datos.tueste].filter(Boolean).join(" "));
+    this.sql.exec("DELETE FROM indice WHERE rowid = ?", n);
+    this.sql.exec("INSERT INTO indice (rowid, texto) VALUES (?, ?)", n, texto);
   }
   filas(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
   uno(id) { return idValido(id) ? this.filas("SELECT * FROM lotes WHERE id = ?", id)[0] : undefined; }
@@ -81,10 +104,7 @@ export class Almacen extends DurableObject {
       if (cambios.length || !previo) {
         this.ctx.storage.transactionSync(() => {
           this.sql.exec("INSERT INTO lotes (id, datos, editado, creado) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET datos = excluded.datos, editado = excluded.editado", p.id, JSON.stringify(datos), Date.now(), Date.now());
-          const n = this.uno(p.id).n;
-          const texto = limpio([n, datos.pp, datos.pg, datos.nombre, datos.variedad, datos.proceso, datos.ingreso, datos.tueste].filter(Boolean).join(" "));
-          this.sql.exec("DELETE FROM indice WHERE rowid = ?", n);
-          this.sql.exec("INSERT INTO indice (rowid, texto) VALUES (?, ?)", n, texto);
+          this.indexar(this.uno(p.id).n, datos);
           this.anotar(quien, previo ? "editó" : "creó", nombreDe(datos), cambios);
         });
       }
