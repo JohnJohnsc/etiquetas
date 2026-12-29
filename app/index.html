@@ -207,8 +207,10 @@ try{await api('borrar',{id:l.id});elegidos.delete(l.id);if(actual._id===l.id){ac
 // --- PDF ---
 function bajar(d,nombre){const u=URL.createObjectURL(d.output('blob')),a=document.createElement('a');a.href=u;a.download=nombre;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
 function etiquetas(lotes){if(!lotes.length)return;
-const d=new window.jspdf.jsPDF({unit:'mm',format:[90,60],orientation:'landscape'});
-lotes.forEach((l,n)=>{if(n)d.addPage([90,60],'landscape');dibujar(escalar(d,0.9,0),l.datos,0,0,letra(n))});
+// Hoja carta (8½ × 11) con 8 etiquetas de 9 × 6 cm en su tamaño real, con línea de corte.
+const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),x0=(215.9-180)/2,y0=(279.4-240)/2;
+lotes.forEach((l,n)=>{if(n&&n%8===0)d.addPage('letter');const x=x0+(n%2)*90,y=y0+Math.floor(n%8/2)*60;
+dibujar(escalar(d,x+0.9,y),l.datos,0,0,letra(n));d.setDrawColor(190);d.setLineWidth(0.1);d.rect(x,y,90,60);d.setDrawColor(0)});
 bajar(d,lotes.length===1?'etiqueta-lote-'+lotes[0].n+'.pdf':'etiquetas-cata.pdf');
 api('exportar',{ids:lotes.map(l=>l.id),tipo:lotes.length===1?'una etiqueta':'etiquetas de cata'}).catch(()=>aviso('PDF generado, pero no se anotó en el registro.'))}
 function laboratorio(lotes){if(!lotes.length)return;const list=lotes.map(l=>l.datos);
