@@ -8,16 +8,15 @@ const nombreDe = c => String(c.datos.nombre || c.datos.variedad || "sin nombre")
 
 export default async req => {
   if (req.method !== "POST") return json({ error: "Método no permitido" }, 405);
-  const admin = process.env.CLAVE_ADMIN, equipo = process.env.CLAVE_EQUIPO;
-  if (!admin || !equipo) return json({ error: "Faltan las claves CLAVE_ADMIN y CLAVE_EQUIPO en Netlify." }, 503);
+  const admin = process.env.CLAVE_ADMIN;
 
   let p;
   try { p = await req.json(); } catch { return json({ error: "Datos no válidos" }, 400); }
   const clave = String(p.clave || "");
-  const rol = igual(clave, admin) ? "admin" : igual(clave, equipo) ? "equipo" : null;
-  if (!rol) { await new Promise(r => setTimeout(r, 1000)); return json({ error: "Clave incorrecta" }, 401); }
-  const quien = String(p.nombre || "").trim().slice(0, 40);
-  if (!quien) return json({ error: "Falta tu nombre" }, 400);
+  if (clave && !admin) return json({ error: "Falta crear CLAVE_ADMIN en Netlify." }, 503);
+  if (clave && !igual(clave, admin)) { await new Promise(r => setTimeout(r, 1000)); return json({ error: "Clave incorrecta" }, 401); }
+  const rol = clave ? "admin" : "equipo";
+  const quien = rol === "admin" ? "Administrador" : "Equipo " + String(p.equipo || "").replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase();
 
   const db = getStore({ name: "etiquetas", consistency: "strong" });
   const todos = async () => {

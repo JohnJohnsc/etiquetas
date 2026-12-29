@@ -37,14 +37,8 @@ label select,label input{width:100%}
 </style>
 </head>
 <body>
-<form id="entrar" style="max-width:360px;margin:auto;padding:30px 16px;display:grid;gap:12px;text-align:center">
-<h1>Etiquetas</h1>
-<label>Tu nombre<input id="quien" autocomplete="name" required maxlength="40"></label>
-<label>Clave<input id="clave" type="password" autocomplete="current-password" required></label>
-<button>Entrar</button><p id="emsg" role="status"></p>
-</form>
-<main hidden>
-<p><span id="yo"></span> <button id="salir" class="alt" style="padding:4px 10px">Salir</button> <button id="actualizar" class="alt" style="padding:4px 10px">Actualizar</button></p>
+<main>
+<p><button id="actualizar" class="alt" style="padding:4px 10px">Actualizar</button></p>
 <h1>Muestra de laboratorio</h1>
 <label>Café a llenar<select id="sel"></select></label>
 <button id="nuevo" class="alt" style="width:100%;margin:10px 0">Nuevo café</button>
@@ -68,7 +62,9 @@ label select,label input{width:100%}
 <button id="labpdf" class="alt" style="width:100%;margin-top:8px" hidden>PDF de laboratorio de los elegidos</button>
 <button id="sueltas" style="width:100%;margin-top:8px" hidden>PDF con etiquetas por separado (9 × 6 cm)</button>
 <p id="msg2" role="status"></p>
-<section id="admin" hidden><h2>Registro de movimientos (solo tú)</h2>
+<details style="margin-top:22px"><summary>Administrador</summary>
+<form id="entrar" style="display:grid;gap:8px;margin-top:8px"><label>Clave de administrador<input id="clave" type="password" autocomplete="current-password" required></label><button>Entrar</button><p id="emsg" role="status"></p></form></details>
+<section id="admin" hidden><h2>Registro de movimientos</h2><button id="salir" class="alt" style="width:100%;margin-bottom:8px">Salir de administrador</button>
 <button id="verlog" class="alt" style="width:100%">Ver registro</button><div id="registro"></div></section>
 <details id="old" hidden><summary>Informes guardados antes</summary><div id="hist" style="white-space:pre-line"></div></details>
 </main>
@@ -587,7 +583,9 @@ try{await dl.save({filename:'etiqueta-venta.pdf',data:d.output('blob')});anotar(
 })();
 
 // --- datos compartidos ---
-let yo={nombre:'',clave:''},rol='';
+let yo={clave:'',equipo:''},rol='';
+try{yo.equipo=localStorage.getItem('equipo')||'';yo.clave=localStorage.getItem('admin')||''}catch(e){}
+if(!yo.equipo){yo.equipo=Math.random().toString(36).slice(2,6);try{localStorage.setItem('equipo',yo.equipo)}catch(e){}}
 const campos=F.map(x=>x[0]);
 const pendiente=t=>campos.filter(k=>(t[k]||'')!==((t._orig||{})[k]||''));
 const sucio=t=>lleno(t)&&pendiente(t).length>0;
@@ -645,15 +643,13 @@ try{while(locales.length){const t=locales[0];t._nid=t._nid||nuevoId();
 await api('guardar',{id:t._nid,cambios:Object.fromEntries(campos.map(k=>[k,String(t[k]||'')]))});locales.shift()}
 localStorage.setItem('lab-subido','1');$('subir').hidden=true;await cargar()}
 catch(e){$('msg2').textContent='No se subieron todos: '+e.message;$('subir').disabled=false}};
-async function entrar(){
-$('emsg').textContent='Entrando…';
-try{await cargar();try{localStorage.setItem('sesion',JSON.stringify(yo))}catch(e){}
-$('yo').textContent=yo.nombre+(rol==='admin'?' (administrador)':'');$('entrar').style.display='none';document.querySelector('main').hidden=false;$('emsg').textContent=''}
-catch(e){$('emsg').textContent=e.message}}
-$('entrar').onsubmit=e=>{e.preventDefault();yo={nombre:$('quien').value.trim(),clave:$('clave').value};entrar()};
-$('salir').onclick=()=>{try{localStorage.removeItem('sesion')}catch(e){}L=[{}];location.reload()};
+const olvidar=()=>{yo.clave='';try{localStorage.removeItem('admin')}catch(e){}};
+$('entrar').onsubmit=async e=>{e.preventDefault();yo.clave=$('clave').value;$('emsg').textContent='Entrando…';
+try{await cargar();try{localStorage.setItem('admin',yo.clave)}catch(e){}$('clave').value='';$('emsg').textContent='Sesión de administrador activa.'}
+catch(e){olvidar();$('emsg').textContent=e.message}};
+$('salir').onclick=()=>{olvidar();$('registro').textContent='';$('emsg').textContent='';cargar().catch(e=>$('msg2').textContent=e.message)};
 window.addEventListener('beforeunload',e=>{if(L.some(sucio))e.preventDefault()});
-try{const g=JSON.parse(localStorage.getItem('sesion'));if(g&&g.clave){yo=g;$('quien').value=g.nombre;entrar()}}catch(e){}
+cargar().catch(e=>{olvidar();cargar().catch(x=>$('msg2').textContent='No se pudo cargar: '+x.message)});
 </script>
 </body>
 </html>
