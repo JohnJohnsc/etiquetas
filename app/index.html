@@ -62,7 +62,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 </section>
 
 <section id="v-lote" hidden>
-<h2 id="cual">Nuevo lote</h2>
+<h2 id="cual" hidden></h2>
 <p id="veces" class="big" hidden></p><div id="form"></div>
 <div class="carta" aria-live="polite"><div>Verde premium (oro) aproximado</div><div class="big" id="big">—</div><table id="tab"></table><p class="warn" id="warn"></p></div>
 <h2>Etiqueta de venta</h2>
@@ -183,14 +183,14 @@ const sucio=()=>lleno(actual)&&pendiente().length>0;
 function ver(v){['buscar','lote','catas','dia','admin'].forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));window.scrollTo(0,0)}
 function abrir(l){if(sucio()&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
 actual=l?{...l.datos,_id:l.id,_n:l.n}:{};original=l?{...l.datos}:{};
-campos.forEach(k=>I[k].value=actual[k]||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Lote N° '+l.n:'Nuevo lote';$('borrar').hidden=!l;conteo(l);calc();ver('lote')}
+campos.forEach(k=>I[k].value=actual[k]||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Lote N° '+l.n:'';$('cual').hidden=!l;$('borrar').hidden=!l;conteo(l);calc();ver('lote')}
 async function guardar(){
 if(!lleno(actual)){aviso('Llena los datos del lote.');return false}
 if(actual._id&&!pendiente().length)return true;
 if(!actual.tueste)actual.tueste=hoy();
 actual._nid=actual._nid||actual._id||nuevoId();
 const t=actual,j=await api('guardar',{id:t._nid,cambios:Object.fromEntries(pendiente().map(k=>[k,String(t[k]||'')]))});
-delete t.cata;Object.assign(t,j.datos,{_id:j.id,_n:j.n});conteo(j);original={...j.datos};$('cual').textContent='Lote N° '+j.n;$('borrar').hidden=false;
+delete t.cata;Object.assign(t,j.datos,{_id:j.id,_n:j.n});conteo(j);original={...j.datos};$('cual').textContent='Lote N° '+j.n;$('cual').hidden=false;$('borrar').hidden=false;
 if(elegidos.has(j.id))elegidos.set(j.id,j);
 buscar().catch(()=>{});return true}
 async function eliminar(l){
