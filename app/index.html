@@ -11,7 +11,6 @@
 <meta name="apple-mobile-web-app-title" content="Etiquetas">
 <style>
 :root{--fondo:#fff;--carta:#fff;--tinta:#000;--suave:#555;--linea:#ccc;--verde:#000;--sobre:#fff;--acento:#000;--rojo:#000;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--fondo:#000;--carta:#111;--tinta:#fff;--suave:#aaa;--linea:#444;--verde:#fff;--sobre:#000;--acento:#fff;--rojo:#fff;color-scheme:dark}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--fondo);color:var(--tinta);font:16px/1.45 system-ui,sans-serif;text-align:center}
 header{background:#000;color:#fff;border-bottom:1px solid var(--linea);padding:calc(env(safe-area-inset-top,0px) + 14px) 16px 14px}
@@ -44,10 +43,29 @@ nav button{flex:1;max-width:220px;margin:auto;background:none;border:0;color:var
 nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 .dia>summary{cursor:pointer;font-weight:700;text-transform:uppercase;letter-spacing:.08em;text-align:center;padding:14px;margin:10px 0;border:1px solid #000;border-radius:12px}
 .dia[open]>summary{background:#000;color:#fff}
+/* marca */
+body{font-family:Inter,system-ui,sans-serif}
+header{border:0;border-radius:0 0 24px 24px;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 12px}
+header img{display:block;height:76px;margin:auto;filter:invert(1) contrast(1.15)}
+.carta{box-shadow:0 2px 10px rgba(0,0,0,.06);border-color:#ddd;border-radius:18px;padding:16px}
+input,select{border-radius:12px;border-color:#ddd}
+input:focus,select:focus{outline:2px solid #000;outline-offset:0;border-color:#000}
+button{border-radius:14px}
+button.alt,button.rojo{background:#fff;border-color:#000}
+h2{color:#000;display:flex;align-items:center;gap:10px}
+h2::before,h2::after{content:'';flex:1;height:1px;background:#ddd}
+.lote{position:relative;display:block}
+.lote>input{position:absolute;left:14px;top:14px;width:24px;height:24px}
+.lote .abrir{display:block;width:100%;padding:0 30px}
+.lote strong{font-size:1.15rem}
+.lote small{display:block;margin-top:4px;line-height:1.6}
+.acciones{margin-top:12px}
+nav{box-shadow:0 -4px 16px rgba(0,0,0,.07);border:0;border-radius:22px 22px 0 0;gap:4px}
+nav button{white-space:nowrap;font-size:.92rem;padding:13px 4px}
 </style>
 </head>
 <body>
-<header id="marca"><b>GARRIDO</b><span>SPECIALTY COFFEE</span></header>
+<header id="marca"><img id="logo" alt="Garrido Specialty Coffee"></header>
 <main>
 <section id="v-buscar">
 <input id="q" type="search" placeholder="Nombre, PP o PG" aria-label="Buscar por nombre, PP o PG" autocomplete="off">
@@ -151,6 +169,8 @@ d.setFont('helvetica','bold');d.setFontSize(14);d.text('GARRIDO SPECIALTY COFFEE
 fields(t).forEach(([k,x,y,w,v])=>{d.setFont('helvetica','bold');d.setFontSize(11.5);const l=k.toUpperCase()+':';d.text(l,ox+x,oy+y);const q=x+d.getTextWidth(l)+1;d.line(ox+q,oy+y+.6,ox+x+w,oy+y+.6);d.setFont('helvetica','normal');let z=11.5;while(z>4&&d.getTextWidth(v)>x+w-q)d.setFontSize(--z);d.text(v,ox+(q+x+w)/2,oy+y,{align:'center'})});
 d.addImage(LOGO,'PNG',ox+83,oy+49,13,8.8,'logo','FAST');d.setFont('helvetica','bold');d.setFontSize(17);d.text(le,ox+91,oy+65);d.setFontSize(11.5);d.text('FECHA DE TUESTE: '+fecha(t),ox+4,oy+66);
 }
+
+$('logo').src=LOGO;
 
 // --- formulario ---
 const I={};
