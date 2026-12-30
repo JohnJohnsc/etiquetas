@@ -42,6 +42,8 @@ table{width:100%;border-collapse:collapse}td{padding:6px 2px;border-top:1px soli
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--carta);border-top:1px solid var(--linea);padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 8px);gap:8px;z-index:2}
 nav button{flex:1;max-width:220px;margin:auto;background:none;border:0;color:var(--suave)}
 nav button[aria-current]{background:var(--verde);color:var(--sobre)}
+.dia>summary{cursor:pointer;font-weight:700;text-transform:uppercase;letter-spacing:.08em;text-align:center;padding:14px;margin:10px 0;border:1px solid #000;border-radius:12px}
+.dia[open]>summary{background:#000;color:#fff}
 </style>
 </head>
 <body>
@@ -289,10 +291,13 @@ q.onclick=async()=>{if(!confirm('¿Quitar esta cata?'))return;try{await api('qui
 return c}
 const nombreDia=x=>{const d=new Date(x),hoyD=new Date(),ayer=new Date(hoyD.getFullYear(),hoyD.getMonth(),hoyD.getDate()-1),igual=o=>d.toDateString()===o.toDateString();
 return(igual(hoyD)?'Hoy':igual(ayer)?'Ayer':d.toLocaleDateString('es-PA',{weekday:'long'}))+' '+cuando(x).slice(0,10)};
-let catasVistas=0,turnoCatas=0,esperaCatas,ultimoDia='';
+let catasVistas=0,turnoCatas=0,esperaCatas,ultimoDia='',grupo=null;const diasAbiertos=new Set();
 async function verCatas(mas){const q=$('qc').value.trim(),n=++turnoCatas,j=await api('catasPorDia',{q,desde:mas?catasVistas:0});if(n!==turnoCatas)return;
-const box=$('listacatas');if(!mas){box.textContent='';catasVistas=0;ultimoDia=''}catasVistas+=j.catas.length;
-j.catas.forEach(x=>{const dia=nombreDia(x.t);if(dia!==ultimoDia){ultimoDia=dia;const h=document.createElement('h2');h.textContent=dia;box.append(h)}box.append(tarjetaCata(x))});
+const box=$('listacatas');if(!mas){box.textContent='';catasVistas=0;ultimoDia='';grupo=null}catasVistas+=j.catas.length;
+// Cada fecha se abre y se cierra al tocarla; lo abierto se recuerda al volver a pintar.
+j.catas.forEach(x=>{const dia=nombreDia(x.t);if(dia!==ultimoDia){ultimoDia=dia;grupo=document.createElement('details');grupo.className='dia';
+const g=grupo,h=document.createElement('summary');h.textContent=dia;g.append(h);g.open=!!q||diasAbiertos.has(dia);
+h.onclick=()=>{g.open?diasAbiertos.delete(dia):diasAbiertos.add(dia)};box.append(g)}grupo.append(tarjetaCata(x))});
 if(!catasVistas)box.textContent=q?'No se encontró ninguna muestra.':'Todavía no hay muestras.';$('mascatas').hidden=!j.hayMas}
 $('qc').oninput=()=>{clearTimeout(esperaCatas);esperaCatas=setTimeout(()=>verCatas().catch(e=>aviso(e.message)),450)};
 $('mascatas').onclick=()=>verCatas(true).catch(e=>aviso(e.message));
