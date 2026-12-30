@@ -73,6 +73,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <svg id="prev" viewBox="-1 0 102 68" role="img" aria-label="Vista previa de la etiqueta"></svg>
 <div id="fechat"></div>
 <button id="guardar" class="ancho">Guardar lote</button>
+<button id="cancelar" class="alt ancho" hidden>Cancelar</button>
 <button id="venta" class="alt ancho">Etiqueta de cata (PDF)</button>
 <button id="analisis" class="alt ancho">Análisis de laboratorio (PDF)</button>
 <button id="otra" class="alt ancho">Volver a catar</button>
@@ -196,7 +197,7 @@ const a=document.createElement('div');a.className='acciones';a.style.marginTop='
 c.append(t,a);c.hidden=false}
 function abrir(l){if(sucio()&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
 actual=l?{...l.datos,_id:l.id,_n:l.n}:{};original=l?{...l.datos}:{};
-campos.forEach(k=>I[k].value=actual[k]||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Lote N° '+dos(l.n):'';$('cual').hidden=!l;$('borrar').hidden=!l;conteo(l);calc();fincaPuesta='';$('ultimo').hidden=true;ver('lote')}
+campos.forEach(k=>I[k].value=actual[k]||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Editando lote N° '+dos(l.n):'';$('guardar').textContent=l?'Guardar cambios':'Guardar lote';$('cancelar').hidden=!l;$('cual').hidden=!l;$('borrar').hidden=!l;conteo(l);calc();fincaPuesta='';$('ultimo').hidden=true;ver('lote')}
 async function guardar(){
 if(!lleno(actual)){aviso('Llena los datos del lote.');return false}
 if(actual._id&&!pendiente().length)return true;
@@ -205,9 +206,8 @@ if(!actual.tueste)actual.tueste=hoy();
 let corregir=false;
 const otro=actual._id&&['pp','nombre'].some(k=>original[k]&&(actual[k]||'').trim()!==original[k].trim());
 if(otro){const antes=(original.nombre||'sin nombre')+(original.pp?' (PP '+original.pp+')':'');
-if(confirm('Cambiaste el PP o el nombre de '+antes+'.\n\n¿Es OTRO lote?\n\nAceptar: guardarlo como lote nuevo (el anterior se conserva).\nCancelar: decidir si corriges el anterior.')){delete actual._id;delete actual._n;delete actual._nid;original={}}
-else if(!confirm('¿Corregir '+antes+'? Sus datos anteriores se reemplazan.'))return false;
-else corregir=true}
+if(!confirm('Vas a cambiar el PP o el nombre de '+antes+'.\n\n¿Guardar el cambio en este lote? Los datos anteriores se reemplazan.\n\n(Si es otro café, toca Cancelar y usa “Nuevo lote”.)'))return false;
+corregir=true}
 actual._nid=actual._nid||actual._id||nuevoId();
 const t=actual,j=await api('guardar',{id:t._nid,corregir,cambios:Object.fromEntries(pendiente().map(k=>[k,String(t[k]||'')]))});
 delete t.cata;Object.assign(t,j.datos,{_id:j.id,_n:j.n,_nid:j.id});conteo(j);original={...j.datos};$('cual').textContent='Lote N° '+dos(j.n);$('cual').hidden=false;$('borrar').hidden=false;
@@ -246,7 +246,7 @@ const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Si
 const m=document.createElement('small');m.textContent=['N° '+dos(l.n),t.finca,l.catas&&veces(l.catas),t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
 b.append(s,m);b.onclick=()=>abrir(l);
 const a=document.createElement('div');a.className='acciones';
-[['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Eliminar','rojo',()=>eliminar(l)]].forEach(([x,cl,fn])=>{const n=document.createElement('button');n.textContent=x;n.className=cl;n.onclick=fn;a.append(n)});
+[['Editar','alt',()=>abrir(l)],['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Eliminar','rojo',()=>eliminar(l)]].forEach(([x,cl,fn])=>{const n=document.createElement('button');n.textContent=x;n.className=cl;n.onclick=fn;a.append(n)});
 c.append(k,b,a);return c}
 // --- filtros ---
 const FILTROS=['finca','variedad','proceso'];
@@ -270,8 +270,11 @@ $('mas').onclick=()=>buscar(true).catch(e=>aviso(e.message));
 $('sueltas').onclick=()=>etiquetas(enOrden());
 $('labpdf').onclick=()=>laboratorio(enOrden());
 $('limpiar').onclick=()=>{elegidos.clear();pintarSeleccion();buscar().catch(e=>aviso(e.message))};
-$('guardar').onclick=async()=>{$('guardar').disabled=true;try{if(await guardar()){const l={id:actual._id,n:actual._n,catas:Number(original.cata)||1,datos:{...original}};
-actual={};original={};abrir(null);mostrarUltimo(l);I.pp.focus({preventScroll:true});aviso('Lote N° '+dos(l.n)+' guardado.')}}catch(e){aviso('No se guardó: '+e.message)}$('guardar').disabled=false};
+const volverALotes=()=>{actual={};original={};ver('buscar');cargarOpciones().then(()=>buscar()).catch(e=>aviso(e.message))};
+$('guardar').onclick=async()=>{$('guardar').disabled=true;const editando=!!actual._id;try{if(await guardar()){const l={id:actual._id,n:actual._n,catas:Number(original.cata)||1,datos:{...original}};
+if(editando){volverALotes();aviso('Cambios guardados en el lote N° '+dos(l.n)+'.')}
+else{actual={};original={};abrir(null);mostrarUltimo(l);I.pp.focus({preventScroll:true});aviso('Lote N° '+dos(l.n)+' guardado.')}}}catch(e){aviso('No se guardó: '+e.message)}$('guardar').disabled=false};
+$('cancelar').onclick=()=>{if(sucio()&&!confirm('¿Descartar los cambios?'))return;volverALotes()};
 $('venta').onclick=()=>delForm(etiquetas);
 $('analisis').onclick=()=>delForm(laboratorio);
 $('borrar').onclick=()=>eliminar({id:actual._id,n:actual._n,datos:original});
