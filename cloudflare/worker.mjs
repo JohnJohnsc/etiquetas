@@ -13,7 +13,7 @@ const iniciales = n => (limpio(n || "").trim().match(/^[a-z]{2,}/) || [""])[0];
 const FINCAS = {
   pal: "EL PALOMAR ESTATE", pe: "EL PALOMAR ESTATE",
   vol: "VOLCANCITO ESTATE", ve: "VOLCANCITO ESTATE",
-  mg: "MARGARITA ESTATE", me: "MARGARITA ESTATE",
+  mg: "MARGARITA ESTATE", me: "MARGARITA ESTATE", mv: "MARGARITA ESTATE",
   lr: "LOS ROSALES ESTATE", le: "LOS ROSALES ESTATE"
 };
 const idValido = id => /^[a-z0-9-]{8,40}$/i.test(String(id));
@@ -39,10 +39,10 @@ export class Almacen extends DurableObject {
     this.recuperar();
     this.numerar();
     this.sql.exec("CREATE TABLE IF NOT EXISTS ajustes (k TEXT PRIMARY KEY)");
-    if (!this.filas("SELECT k FROM ajustes WHERE k = 'indice-fincas'").length) {
+    if (!this.filas("SELECT k FROM ajustes WHERE k = 'indice-fincas-mv'").length) {
       this.ctx.storage.transactionSync(() => {
         for (const f of this.filas("SELECT n, datos FROM lotes WHERE borrado IS NULL")) this.indexar(f.n, JSON.parse(f.datos));
-        this.sql.exec("INSERT INTO ajustes (k) VALUES ('indice-fincas')");
+        this.sql.exec("INSERT INTO ajustes (k) VALUES ('indice-fincas-mv')");
       });
     }
   }
