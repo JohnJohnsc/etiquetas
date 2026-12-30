@@ -63,7 +63,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 
 <section id="v-lote" hidden>
 <h2 id="cual" hidden></h2>
-<p id="veces" class="big" hidden></p><div id="form"></div>
+<div id="ultimo" class="carta" hidden></div><p id="veces" class="big" hidden></p><div id="form"></div>
 <div class="carta" aria-live="polite"><div>Verde premium (oro) aproximado</div><div class="big" id="big">—</div><table id="tab"></table><p class="warn" id="warn"></p></div>
 <h2>Etiqueta de cata</h2>
 <svg id="prev" viewBox="-1 0 102 68" role="img" aria-label="Vista previa de la etiqueta"></svg>
@@ -108,7 +108,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <script src="jspdf.js"></script>
 <script>
 const $=i=>document.getElementById(i);
-const F=[['pp','PP'],['pg','PG'],['nombre','Nombre',1],['variedad','Variedad',1],['proceso','Proceso'],['ingreso','Fecha ingreso'],['cata','N° de cata'],['tipo','Bellota o pergamino'],['muestra','Muestra perg./bellota (g)'],['pilado','Peso pilado (g)'],['hum1','Humedad N°1 (%)'],['temp1','Temperatura N°1 (°C)'],['malla','Rechazo malla 20 (g)'],['mano','Rechazo de mano (g)'],['densi','Densimétrica (g)'],['base','Base'],['hum2','Humedad N°2 (%)'],['temp2','Temperatura N°2 (°C)'],['aw','Actividad del agua'],['gl','Densidad medida (g/L)'],['kghl','Densidad (KG/HL), automática'],['oro','Peso en oro (g)'],['secado','Inicio de secado'],['brix','Brix'],['lote','Peso del lote perg./bellota (lb)'],['fir','F.I.R.'],['preparado','Preparado por'],['silo','Silo'],['tueste','Fecha de tueste',1]];
+const F=[['pp','PP'],['pg','PG'],['nombre','Nombre',1],['finca','Finca',1],['variedad','Variedad',1],['proceso','Proceso'],['ingreso','Fecha ingreso'],['cata','N° de cata'],['tipo','Bellota o pergamino'],['muestra','Muestra perg./bellota (g)'],['pilado','Peso pilado (g)'],['hum1','Humedad N°1 (%)'],['temp1','Temperatura N°1 (°C)'],['malla','Rechazo malla 20 (g)'],['mano','Rechazo de mano (g)'],['densi','Densimétrica (g)'],['base','Base'],['hum2','Humedad N°2 (%)'],['temp2','Temperatura N°2 (°C)'],['aw','Actividad del agua'],['gl','Densidad medida (g/L)'],['kghl','Densidad (KG/HL), automática'],['oro','Peso en oro (g)'],['secado','Inicio de secado'],['brix','Brix'],['lote','Peso del lote perg./bellota (lb)'],['fir','F.I.R.'],['preparado','Preparado por'],['silo','Silo'],['tueste','Fecha de tueste',1]];
 const nums=['muestra','pilado','hum1','temp1','malla','mano','densi','hum2','temp2','aw','oro','lote'];
 
 const lleno=t=>Object.entries(t).some(([k,v])=>!k.startsWith('_')&&!['tipo','tueste'].includes(k)&&v);
@@ -150,12 +150,12 @@ d.addImage(LOGO,'PNG',ox+83,oy+49,13,8.8,'logo','FAST');d.setFont('helvetica','b
 
 // --- formulario ---
 const I={};
-const GRUPOS=[['Datos del lote',['pp','pg','nombre','variedad','proceso','ingreso','cata','tipo','lote']],['Muestra y pesos',['muestra','pilado','malla','mano','densi','base','oro']],['Laboratorio',['hum1','temp1','hum2','temp2','aw','gl','kghl']],['Secado y otros',['secado','brix','fir','preparado','silo','tueste']]];
+const GRUPOS=[['Datos del lote',['pp','pg','nombre','finca','variedad','proceso','ingreso','cata','tipo','lote']],['Muestra y pesos',['muestra','pilado','malla','mano','densi','base','oro']],['Laboratorio',['hum1','temp1','hum2','temp2','aw','gl','kghl']],['Secado y otros',['secado','brix','fir','preparado','silo','tueste']]];
 GRUPOS.forEach(([titulo,claves])=>{const h=document.createElement('h2');h.textContent=titulo;const c=document.createElement('div');c.className='carta g';$('form').append(h,c);
 claves.forEach(k=>{const[,t,full]=F.find(x=>x[0]===k);const l=document.createElement('label'),n=document.createElement(k==='tipo'?'select':'input');l.textContent=t;if(full)l.className='full';
 if(k==='tipo'){n.add(new Option('Pergamino'));n.add(new Option('Bellota'))}else if(nums.includes(k))n.inputMode='decimal';if(k==='tueste')n.type='date';if(k==='kghl')n.readOnly=true;if(k==='cata'){n.readOnly=true;n.placeholder='Automático'}
 l.append(n);c.append(l);I[k]=n;
-n.oninput=n.onchange=()=>{actual[k]=n.value;if(k==='gl'){const g=num(n.value);I.kghl.value=actual.kghl=isNaN(g)?'':String(+(g/10).toFixed(2))}calc()}})});
+n.oninput=n.onchange=()=>{actual[k]=n.value;if(k==='nombre')ponerFinca();if(k==='gl'){const g=num(n.value);I.kghl.value=actual.kghl=isNaN(g)?'':String(+(g/10).toFixed(2))}calc()}})});
 $('fechat').append(I.tueste.parentNode);
 function calc(){
 const t=actual,m=num(t.muestra),v=num(t.pilado),lot=num(t.lote),rej=['malla','mano','densi'].map(k=>num(t[k])||0);
@@ -182,9 +182,18 @@ const nuevoId=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+
 const pendiente=()=>campos.filter(k=>(actual[k]||'')!==(original[k]||''));
 const sucio=()=>lleno(actual)&&pendiente().length>0;
 function ver(v){['buscar','lote','catas','dia','admin'].forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));window.scrollTo(0,0)}
+// La finca se llena sola según las iniciales del nombre del café.
+let fincas={},fincaPuesta='';
+function ponerFinca(){const i=((actual.nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().match(/^[A-Za-z]{2,}/)||[''])[0].toLowerCase(),f=fincas[i]||'';
+if(!I.finca.value||I.finca.value===fincaPuesta){I.finca.value=actual.finca=fincaPuesta=f}}
+// Tras guardar, el formulario queda en blanco y arriba se ve lo último guardado.
+function mostrarUltimo(l){const c=$('ultimo');c.textContent='';const t=document.createElement('b');t.textContent='Guardado: N° '+dos(l.n)+' · '+(l.datos.nombre||l.datos.variedad||'Sin nombre');
+const a=document.createElement('div');a.className='acciones';a.style.marginTop='8px';
+[['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Abrir','alt',()=>abrir(l)]].forEach(([x,cl,fn])=>{const b=document.createElement('button');b.textContent=x;b.className=cl;b.onclick=fn;a.append(b)});
+c.append(t,a);c.hidden=false}
 function abrir(l){if(sucio()&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
 actual=l?{...l.datos,_id:l.id,_n:l.n}:{};original=l?{...l.datos}:{};
-campos.forEach(k=>I[k].value=actual[k]||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Lote N° '+dos(l.n):'';$('cual').hidden=!l;$('borrar').hidden=!l;conteo(l);calc();ver('lote')}
+campos.forEach(k=>I[k].value=actual[k]||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Lote N° '+dos(l.n):'';$('cual').hidden=!l;$('borrar').hidden=!l;conteo(l);calc();fincaPuesta='';$('ultimo').hidden=true;ver('lote')}
 async function guardar(){
 if(!lleno(actual)){aviso('Llena los datos del lote.');return false}
 if(actual._id&&!pendiente().length)return true;
@@ -231,7 +240,7 @@ function fila(l){const t=l.datos,c=document.createElement('div');c.className='ca
 const k=document.createElement('input');k.type='checkbox';k.checked=elegidos.has(l.id);k.setAttribute('aria-label','Elegir lote '+l.n);k.onchange=()=>{k.checked?elegidos.set(l.id,l):elegidos.delete(l.id);pintarSeleccion()};
 const b=document.createElement('button');b.className='abrir';
 const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
-const m=document.createElement('small');m.textContent=['N° '+dos(l.n),l.catas&&veces(l.catas),t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
+const m=document.createElement('small');m.textContent=['N° '+dos(l.n),t.finca,l.catas&&veces(l.catas),t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
 b.append(s,m);b.onclick=()=>abrir(l);
 const a=document.createElement('div');a.className='acciones';
 [['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Eliminar','rojo',()=>eliminar(l)]].forEach(([x,cl,fn])=>{const n=document.createElement('button');n.textContent=x;n.className=cl;n.onclick=fn;a.append(n)});
@@ -239,7 +248,7 @@ c.append(k,b,a);return c}
 async function buscar(mas){
 const q=$('q').value.trim(),n=++turno;
 const j=await api('buscar',{q,desde:mas?vistos.length:0});if(n!==turno)return;
-vistos=mas?vistos.concat(j.lotes):j.lotes;
+fincas=j.fincas||fincas;vistos=mas?vistos.concat(j.lotes):j.lotes;
 const box=$('lista');if(!mas)box.textContent='';j.lotes.forEach(l=>box.append(fila(l)));
 if(!vistos.length)box.textContent=q?'No se encontró ningún lote.':'Todavía no hay lotes. Toca “Nuevo lote”.';
 $('titulo').textContent=q?'Resultados':'Lotes';$('mas').hidden=!j.hayMas;
@@ -249,7 +258,8 @@ $('mas').onclick=()=>buscar(true).catch(e=>aviso(e.message));
 $('sueltas').onclick=()=>etiquetas(enOrden());
 $('labpdf').onclick=()=>laboratorio(enOrden());
 $('limpiar').onclick=()=>{elegidos.clear();pintarSeleccion();buscar().catch(e=>aviso(e.message))};
-$('guardar').onclick=async()=>{$('guardar').disabled=true;try{if(await guardar())aviso('Guardado.')}catch(e){aviso('No se guardó: '+e.message)}$('guardar').disabled=false};
+$('guardar').onclick=async()=>{$('guardar').disabled=true;try{if(await guardar()){const l={id:actual._id,n:actual._n,catas:Number(original.cata)||1,datos:{...original}};
+actual={};original={};abrir(null);mostrarUltimo(l);I.pp.focus({preventScroll:true});aviso('Lote N° '+dos(l.n)+' guardado.')}}catch(e){aviso('No se guardó: '+e.message)}$('guardar').disabled=false};
 $('venta').onclick=()=>delForm(etiquetas);
 $('analisis').onclick=()=>delForm(laboratorio);
 $('borrar').onclick=()=>eliminar({id:actual._id,n:actual._n,datos:original});

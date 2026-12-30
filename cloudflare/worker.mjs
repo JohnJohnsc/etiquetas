@@ -1,12 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
 import { createHash, timingSafeEqual } from "node:crypto";
 
-const CAMPOS = ["pp","pg","nombre","variedad","proceso","ingreso","tipo","muestra","pilado","hum1","temp1","malla","mano","densi","base","hum2","temp2","aw","gl","kghl","oro","secado","brix","lote","fir","preparado","silo","tueste"];
+const CAMPOS = ["pp","pg","nombre","finca","variedad","proceso","ingreso","tipo","muestra","pilado","hum1","temp1","malla","mano","densi","base","hum2","temp2","aw","gl","kghl","oro","secado","brix","lote","fir","preparado","silo","tueste"];
 const POR_PAGINA = 30;
 const json = (c, status = 200) => new Response(JSON.stringify(c), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const igual = (a, b) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 const limpio = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const nombreDe = d => String(d.nombre || d.variedad || "sin nombre") + (d.pp ? " (PP " + d.pp + ")" : "");
+// Las iniciales son las primeras letras del nombre del café: "PAL-MOKKITA LOTE 14" -> PAL
+const iniciales = n => (limpio(n || "").trim().match(/^[a-z]{2,}/) || [""])[0];
 const idValido = id => /^[a-z0-9-]{8,40}$/i.test(String(id));
 
 export class Almacen extends DurableObject {
@@ -26,6 +28,7 @@ export class Almacen extends DurableObject {
     this.sql.exec("CREATE INDEX IF NOT EXISTS por_dia ON lotes (creado)");
     this.sql.exec("CREATE VIRTUAL TABLE IF NOT EXISTS indice USING fts5(texto)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS registro (i INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, quien TEXT, accion TEXT, lote TEXT, cambios TEXT)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS fincas (ini TEXT PRIMARY KEY, finca TEXT NOT NULL)");
     this.recuperar();
     this.numerar();
   }
@@ -63,7 +66,7 @@ export class Almacen extends DurableObject {
   }
   indexar(n, datos) {
     const num = this.filas("SELECT * FROM lotes WHERE n = ?", n)[0]?.num || n;
-    const texto = limpio([num, datos.pp, datos.pg, datos.nombre, datos.variedad, datos.proceso, datos.ingreso, datos.tueste].filter(Boolean).join(" "));
+    const texto = limpio([num, datos.pp, datos.pg, datos.nombre, datos.finca, datos.variedad, datos.proceso, datos.ingreso, datos.tueste].filter(Boolean).join(" "));
     this.sql.exec("DELETE FROM indice WHERE rowid = ?", n);
     this.sql.exec("INSERT INTO indice (rowid, texto) VALUES (?, ?)", n, texto);
   }
@@ -75,8 +78,11 @@ export class Almacen extends DurableObject {
     // Ingresar el lote es su cata 01; cada vez que se vuelve a catar suma una.
     const total = c.total + 1;
     datos.cata = String(total).padStart(2, "0");
+    if (!datos.finca) { const finca = this.fincaDe(datos.nombre); if (finca) datos.finca = finca; }
     return { id: f.id, n: f.num || f.n, editado: f.editado, catas: total, ultima: c.ultima || f.creado, creado: f.creado, datos };
   }
+  fincas() { return Object.fromEntries(this.filas("SELECT ini, finca FROM fincas LIMIT 500").map(f => [f.ini, f.finca])); }
+  fincaDe(nombre) { const i = iniciales(nombre); return i ? this.filas("SELECT finca FROM fincas WHERE ini = ?", i)[0]?.finca : undefined; }
   anotar(quien, accion, lote, cambios = []) {
     this.sql.exec("INSERT INTO registro (t, quien, accion, lote, cambios) VALUES (?, ?, ?, ?, ?)", Date.now(), quien, accion, lote, JSON.stringify(cambios));
   }
@@ -97,7 +103,7 @@ export class Almacen extends DurableObject {
       const filas = palabras.length
         ? this.filas("SELECT l.* FROM indice JOIN lotes l ON l.n = indice.rowid WHERE indice MATCH ? AND l.borrado IS NULL ORDER BY l.num LIMIT ? OFFSET ?", palabras.map(x => '"' + x + '"*').join(" "), POR_PAGINA + 1, desde)
         : this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY num LIMIT ? OFFSET ?", POR_PAGINA + 1, desde);
-      return json({ rol, lotes: filas.slice(0, POR_PAGINA).map(f => this.salida(f)), hayMas: filas.length > POR_PAGINA });
+      return json({ rol, fincas: this.fincas(), lotes: filas.slice(0, POR_PAGINA).map(f => this.salida(f)), hayMas: filas.length > POR_PAGINA });
     }
 
     if (p.accion === "dia") {
@@ -123,6 +129,10 @@ export class Almacen extends DurableObject {
         const antes = datos[k] || "", despues = p.cambios[k].slice(0, 200);
         if (antes !== despues) { datos[k] = despues; cambios.push([k, antes, despues]); }
       }
+      if (!previo && !datos.finca) { const finca = this.fincaDe(datos.nombre); if (finca) { datos.finca = finca; cambios.push(["finca", "", finca]); } }
+      // La app aprende la finca de cada iniciales a partir de lo que se escribe.
+      const ini = iniciales(datos.nombre);
+      if (ini && datos.finca && cambios.some(([k]) => k === "finca")) this.sql.exec("INSERT INTO fincas (ini, finca) VALUES (?, ?) ON CONFLICT(ini) DO UPDATE SET finca = excluded.finca", ini, datos.finca.trim());
       if (cambios.length || !previo) {
         this.ctx.storage.transactionSync(() => {
           this.sql.exec("INSERT INTO lotes (id, datos, editado, creado) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET datos = excluded.datos, editado = excluded.editado", id, JSON.stringify(datos), Date.now(), Date.now());
