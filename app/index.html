@@ -79,7 +79,6 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 
 <section id="v-catas" hidden>
 <input id="qc" type="search" placeholder="Buscar muestra por PP, PG o nombre" aria-label="Buscar muestra" autocomplete="off">
-<h2>Catas</h2>
 <div id="listacatas"></div>
 <button id="mascatas" class="alt ancho" hidden>Ver más</button>
 </section>
@@ -277,21 +276,23 @@ $('borrar').onclick=()=>eliminar({id:actual._id,n:actual._n,datos:original});
 // --- catas ---
 async function catar(id){const nota=prompt('Volver a catar este lote. Nota o puntaje (opcional):','');if(nota===null)return null;
 const j=await api('catar',{id,nota});aviso('Cata registrada. '+veces(j.catas)+'.');return j}
-function tarjetaCata(l){const t=l.datos,c=document.createElement('div');c.className='carta';
-const pinta=j=>{c.textContent='';const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
-const m=document.createElement('div');m.textContent=['N° '+dos(j.n),t.pp&&'PP '+t.pp,t.proceso].filter(Boolean).join(' · ');
-const v=document.createElement('div');v.className='big';v.textContent=veces(j.catas);
-const h=document.createElement('div');
-const boton=(x,cl,fn)=>{const b=document.createElement('button');b.textContent=x;b.className=cl+' ancho';b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){aviso(e.message)}b.disabled=false};return b};
-const historial=d=>{h.textContent='';d.lista.forEach((x,i)=>{const f=document.createElement('p');f.textContent=veces(d.catas-i)+' · '+cuando(x.t)+(x.nota?' · '+x.nota:'')+' ';
-const q=document.createElement('button');q.className='alt';q.textContent='Quitar';q.onclick=async()=>{if(!confirm('¿Quitar esta cata?'))return;try{const r=await api('quitarCata',{id:l.id,i:x.i});pinta(r);c.historial(r)}catch(e){aviso(e.message)}};f.append(q);h.append(f)});
-const p=document.createElement('p');p.textContent=veces(1)+' · '+cuando(d.creado)+' · ingreso del lote';h.append(p)};
-c.historial=historial;c.append(s,m,v,boton('Volver a catar','',async()=>{const r=await catar(l.id);if(r){pinta(r);c.historial(r)}}));
-if(j.catas)c.append(boton('Ver fechas','alt',async()=>c.historial(await api('catas',{id:l.id}))),h);else c.append(h)};
-pinta(l);return c}
-let catasVistas=0,turnoCatas=0,esperaCatas;
-async function verCatas(mas){const q=$('qc').value.trim(),n=++turnoCatas,j=await api('buscar',{q,desde:mas?catasVistas:0});if(n!==turnoCatas)return;
-const box=$('listacatas');if(!mas){box.textContent='';catasVistas=0}catasVistas+=j.lotes.length;j.lotes.forEach(l=>box.append(tarjetaCata(l)));
+function tarjetaCata(x){const l=x.lote,t=l.datos,c=document.createElement('div');c.className='carta';
+const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
+const m=document.createElement('div');m.textContent=['N° '+dos(l.n),t.pp&&'PP '+t.pp,t.proceso,cuando(x.t).slice(11),x.nota].filter(Boolean).join(' · ');
+const v=document.createElement('div');v.className='big';v.textContent=veces(x.vez);
+const b=document.createElement('button');b.textContent='Volver a catar';b.className='ancho';
+b.onclick=async()=>{b.disabled=true;try{if(await catar(l.id))await verCatas()}catch(e){aviso(e.message)}b.disabled=false};
+c.append(s,m,v,b);
+// La primera cata es el ingreso del lote; solo se pueden quitar las repetidas.
+if(x.i){const q=document.createElement('button');q.textContent='Quitar esta cata';q.className='alt ancho';
+q.onclick=async()=>{if(!confirm('¿Quitar esta cata?'))return;try{await api('quitarCata',{id:l.id,i:x.i});await verCatas()}catch(e){aviso(e.message)}};c.append(q)}
+return c}
+const nombreDia=x=>{const d=new Date(x),hoyD=new Date(),ayer=new Date(hoyD.getFullYear(),hoyD.getMonth(),hoyD.getDate()-1),igual=o=>d.toDateString()===o.toDateString();
+return(igual(hoyD)?'Hoy':igual(ayer)?'Ayer':d.toLocaleDateString('es-PA',{weekday:'long'}))+' '+cuando(x).slice(0,10)};
+let catasVistas=0,turnoCatas=0,esperaCatas,ultimoDia='';
+async function verCatas(mas){const q=$('qc').value.trim(),n=++turnoCatas,j=await api('catasPorDia',{q,desde:mas?catasVistas:0});if(n!==turnoCatas)return;
+const box=$('listacatas');if(!mas){box.textContent='';catasVistas=0;ultimoDia=''}catasVistas+=j.catas.length;
+j.catas.forEach(x=>{const dia=nombreDia(x.t);if(dia!==ultimoDia){ultimoDia=dia;const h=document.createElement('h2');h.textContent=dia;box.append(h)}box.append(tarjetaCata(x))});
 if(!catasVistas)box.textContent=q?'No se encontró ninguna muestra.':'Todavía no hay muestras.';$('mascatas').hidden=!j.hayMas}
 $('qc').oninput=()=>{clearTimeout(esperaCatas);esperaCatas=setTimeout(()=>verCatas().catch(e=>aviso(e.message)),450)};
 $('mascatas').onclick=()=>verCatas(true).catch(e=>aviso(e.message));

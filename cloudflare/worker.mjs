@@ -36,6 +36,8 @@ export class Almacen extends DurableObject {
     this.sql.exec("CREATE VIRTUAL TABLE IF NOT EXISTS indice USING fts5(texto)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS registro (i INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, quien TEXT, accion TEXT, lote TEXT, cambios TEXT)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS fincas (ini TEXT PRIMARY KEY, finca TEXT NOT NULL)");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS lotes_creado ON lotes (creado)");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS catas_t ON catas (t)");
     this.recuperar();
     this.numerar();
     this.sql.exec("CREATE TABLE IF NOT EXISTS ajustes (k TEXT PRIMARY KEY)");
@@ -139,6 +141,22 @@ export class Almacen extends DurableObject {
         for (const k in valores) { const v = String(d[k] || "").trim(); if (v) valores[k].set(limpio(v), v.toUpperCase()); }
       }
       return json(Object.fromEntries(Object.entries(valores).map(([k, m]) => [k, [...m.values()].sort()])));
+    }
+
+    // Pestaña Catas: cada cata (el ingreso es la primera), de la más reciente a la más antigua.
+    if (p.accion === "catasPorDia") {
+      const palabras = limpio(p.q || "").match(/[a-z0-9]+/g) || [];
+      const desde = Math.max(0, Math.floor(Number(p.desde) || 0)), tope = desde + POR_PAGINA + 1;
+      const busca = palabras.length ? " AND l.n IN (SELECT rowid FROM indice WHERE indice MATCH ?)" : "";
+      const args = palabras.length ? [palabras.map(x => '"' + x + '"*').join(" ")] : [];
+      const todas = [
+        ...this.filas("SELECT l.id, l.creado AS t, 1 AS vez FROM lotes l WHERE l.borrado IS NULL" + busca + " ORDER BY l.creado DESC LIMIT ?", ...args, tope),
+        ...this.filas("SELECT l.id, c.t, 1 + (SELECT count(*) FROM catas x WHERE x.lote = c.lote AND x.i <= c.i) AS vez, c.i, c.nota FROM catas c JOIN lotes l ON l.id = c.lote WHERE l.borrado IS NULL" + busca + " ORDER BY c.t DESC LIMIT ?", ...args, tope),
+      ].sort((a, b) => b.t - a.t);
+      return json({
+        catas: todas.slice(desde, desde + POR_PAGINA).map(x => ({ t: x.t, vez: x.vez, i: x.i, nota: x.nota || "", lote: this.salida(this.uno(x.id)) })),
+        hayMas: todas.length > desde + POR_PAGINA,
+      });
     }
 
     if (p.accion === "dia") {
