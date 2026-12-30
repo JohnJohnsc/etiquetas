@@ -9,6 +9,13 @@ const limpio = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").t
 const nombreDe = d => String(d.nombre || d.variedad || "sin nombre") + (d.pp ? " (PP " + d.pp + ")" : "");
 // Las iniciales son las primeras letras del nombre del café: "PAL-MOKKITA LOTE 14" -> PAL
 const iniciales = n => (limpio(n || "").trim().match(/^[a-z]{2,}/) || [""])[0];
+// Siglas de las fincas. Tienen prioridad sobre lo que la app aprenda.
+const FINCAS = {
+  pal: "EL PALOMAR ESTATE", pe: "EL PALOMAR ESTATE",
+  vol: "VOLCANCITO ESTATE", ve: "VOLCANCITO ESTATE",
+  mg: "MARGARITA ESTATE", me: "MARGARITA ESTATE",
+  lr: "LOS ROSALES ESTATE", le: "LOS ROSALES ESTATE"
+};
 const idValido = id => /^[a-z0-9-]{8,40}$/i.test(String(id));
 
 export class Almacen extends DurableObject {
@@ -31,6 +38,13 @@ export class Almacen extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS fincas (ini TEXT PRIMARY KEY, finca TEXT NOT NULL)");
     this.recuperar();
     this.numerar();
+    this.sql.exec("CREATE TABLE IF NOT EXISTS ajustes (k TEXT PRIMARY KEY)");
+    if (!this.filas("SELECT k FROM ajustes WHERE k = 'indice-fincas'").length) {
+      this.ctx.storage.transactionSync(() => {
+        for (const f of this.filas("SELECT n, datos FROM lotes WHERE borrado IS NULL")) this.indexar(f.n, JSON.parse(f.datos));
+        this.sql.exec("INSERT INTO ajustes (k) VALUES ('indice-fincas')");
+      });
+    }
   }
   // Recupera, una sola vez, los lotes que quedaron escritos encima de otro (les cambiaron el PP).
   recuperar() {
@@ -66,7 +80,7 @@ export class Almacen extends DurableObject {
   }
   indexar(n, datos) {
     const num = this.filas("SELECT * FROM lotes WHERE n = ?", n)[0]?.num || n;
-    const texto = limpio([num, datos.pp, datos.pg, datos.nombre, datos.finca, datos.variedad, datos.proceso, datos.ingreso, datos.tueste].filter(Boolean).join(" "));
+    const texto = limpio([num, datos.pp, datos.pg, datos.nombre, datos.finca || this.fincaDe(datos.nombre), datos.variedad, datos.proceso, datos.ingreso, datos.tueste].filter(Boolean).join(" "));
     this.sql.exec("DELETE FROM indice WHERE rowid = ?", n);
     this.sql.exec("INSERT INTO indice (rowid, texto) VALUES (?, ?)", n, texto);
   }
@@ -81,8 +95,8 @@ export class Almacen extends DurableObject {
     if (!datos.finca) { const finca = this.fincaDe(datos.nombre); if (finca) datos.finca = finca; }
     return { id: f.id, n: f.num || f.n, editado: f.editado, catas: total, ultima: c.ultima || f.creado, creado: f.creado, datos };
   }
-  fincas() { return Object.fromEntries(this.filas("SELECT ini, finca FROM fincas LIMIT 500").map(f => [f.ini, f.finca])); }
-  fincaDe(nombre) { const i = iniciales(nombre); return i ? this.filas("SELECT finca FROM fincas WHERE ini = ?", i)[0]?.finca : undefined; }
+  fincas() { return { ...Object.fromEntries(this.filas("SELECT ini, finca FROM fincas LIMIT 500").map(f => [f.ini, f.finca])), ...FINCAS }; }
+  fincaDe(nombre) { const i = iniciales(nombre); return i ? FINCAS[i] || this.filas("SELECT finca FROM fincas WHERE ini = ?", i)[0]?.finca : undefined; }
   anotar(quien, accion, lote, cambios = []) {
     this.sql.exec("INSERT INTO registro (t, quien, accion, lote, cambios) VALUES (?, ?, ?, ?, ?)", Date.now(), quien, accion, lote, JSON.stringify(cambios));
   }
