@@ -125,6 +125,7 @@ dialog button{margin-top:8px}
 <dialog id="tamano"><form method="dialog">
 <p><b>¿En qué tamaño?</b></p>
 <button class="ancho" value="mini">Etiqueta 7 × 8 cm</button>
+<button class="alt ancho" value="llena">Hoja llena, letra grande (9 por página)</button>
 <button class="alt ancho" value="carta">Hoja carta (4 por página)</button>
 <button class="alt ancho" value="">Cancelar</button>
 </form></dialog>
@@ -255,29 +256,29 @@ bajar(d,lotes.length===1?'etiqueta-lote-'+lotes[0].n+'.pdf':'etiquetas-cata.pdf'
 api('exportar',{ids:lotes.map(l=>l.id),tipo:lotes.length===1?'una etiqueta':'etiquetas de cata'}).catch(()=>aviso('PDF generado, pero no se anotó en el registro.'))}
 // Al pedir un análisis se elige el tamaño.
 function laboratorio(lotes){if(!lotes.length)return;const g=$('tamano');g.returnValue='';
-g.onclose=()=>{if(g.returnValue==='carta')analisisCarta(lotes);if(g.returnValue==='mini')analisisMini(lotes)};g.showModal()}
+g.onclose=()=>{if(g.returnValue==='carta')analisisCarta(lotes);if(g.returnValue==='mini')analisisMini(lotes);if(g.returnValue==='llena')analisisMini(lotes,true)};g.showModal()}
 // Etiqueta de 7 cm de ancho × 8 cm de alto, 9 por hoja carta, a tamaño real.
-function analisisMini(lotes){const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),W=70,H=80,x0=(215.9-3*W)/2,y0=(279.4-3*H)/2;
-const txt=(v,px,py,tam,negrita,gris,op,max)=>{d.setFont('helvetica',negrita?'bold':'normal');d.setFontSize(tam);d.setTextColor(gris);let z=tam;const s=String(v);while(max&&z>3.5&&d.getTextWidth(s)>max)d.setFontSize(z-=.25);d.text(s,px,py,op);d.setTextColor(0)};
+function analisisMini(lotes,llena){const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),W=70,H=llena?89:80,alto=H/80,g2=llena?1.15:1,x0=(215.9-3*W)/2,y0=(279.4-3*H)/2;
+const txt=(v,px,py,tam,negrita,gris,op,max)=>{d.setFont('helvetica',negrita?'bold':'normal');let z=tam*g2;d.setFontSize(z);d.setTextColor(gris);const s=String(v);while(max&&z>3.5&&d.getTextWidth(s)>max)d.setFontSize(z-=.25);d.text(s,px,py,op);d.setTextColor(0)};
 const CAMPOS=[['pp','PP'],['pg','PG'],['variedad','Variedad'],['proceso','Proceso'],['ingreso','Ingreso'],['cata','N° de cata'],['tipo','Tipo'],['lote','Peso lote (lb)'],['muestra','Muestra (g)'],['pilado','Pilado (g)'],['malla','Malla 20 (g)'],['mano','De mano (g)'],['densi','Densimétrica (g)'],['base','Base'],['oro','En oro (g)'],['brix','Brix'],['hum1','Humedad 1'],['temp1','Temp. 1 (°C)'],['hum2','Humedad 2'],['temp2','Temp. 2 (°C)'],['aw','Act. del agua'],['gl','Densidad (g/L)'],['kghl','KG/HL'],['secado','Inicio secado'],['fir','F.I.R.'],['preparado','Preparado por'],['silo','Silo'],['tueste','Fecha tueste']];
 lotes.forEach((l,i)=>{if(i&&i%9===0)d.addPage('letter');const t=l.datos,x=x0+(i%3)*W,y=y0+Math.floor(i%9/3)*H;
 d.setDrawColor(0);d.setLineWidth(.2);d.rect(x,y,W,H);
-d.addImage(LOGO,'PNG',x+2,y+1.5,15,10.2,'logo','FAST');
-txt('ANÁLISIS DE',x+38,y+5.6,7,true,0,{align:'center'});txt('LABORATORIO',x+38,y+9.2,8.5,true,0,{align:'center'});
-d.setLineWidth(.35);d.circle(x+63,y+6.5,4,'S');txt(letra(i),x+63,y+8.3,letra(i).length>1?8:11,true,0,{align:'center'});
-d.line(x+2,y+12.5,x+W-2,y+12.5);
-txt(t.nombre||t.variedad||'Sin nombre',x+W/2,y+16.6,10,true,0,{align:'center'},W-5);
-txt((t.finca||'').toUpperCase(),x+W/2,y+19.8,5.5,false,80,{align:'center'},W-5);
-CAMPOS.forEach(([k,et],j)=>{const cx=x+2+(j%2)*34,cy=y+23.6+Math.floor(j/2)*3.3;
+d.addImage(LOGO,'PNG',x+2,y+1.5*alto,15*alto,10.2*alto,'logo','FAST');
+txt('ANÁLISIS DE',x+38,y+5.6*alto,7,true,0,{align:'center'});txt('LABORATORIO',x+38,y+9.2*alto,8.5,true,0,{align:'center'});
+d.setLineWidth(.35);d.circle(x+63,y+6.5*alto,4,'S');txt(letra(i),x+63,y+8.3*alto,letra(i).length>1?8:11,true,0,{align:'center'});
+d.line(x+2,y+12.5*alto,x+W-2,y+12.5*alto);
+txt(t.nombre||t.variedad||'Sin nombre',x+W/2,y+16.6*alto,10,true,0,{align:'center'},W-5);
+txt((t.finca||'').toUpperCase(),x+W/2,y+19.8*alto,5.5,false,80,{align:'center'},W-5);
+CAMPOS.forEach(([k,et],j)=>{const cx=x+2+(j%2)*34,cy=y+23.6*alto+Math.floor(j/2)*3.3*alto;
 const v=k==='hum1'||k==='hum2'?pct(t[k]):k==='tueste'?(t.tueste?fecha(t):''):k==='tipo'?t.tipo||'Pergamino':t[k]||'';
-d.setFont('helvetica','normal');d.setFontSize(5.2);const ancho=d.getTextWidth(et);txt(et,cx,cy,5.2,false,80);
+d.setFont('helvetica','normal');d.setFontSize(5.2*g2);const ancho=d.getTextWidth(et);txt(et,cx,cy,5.2,false,80);
 txt(v||'—',cx+32,cy,6.5,true,v?0:170,{align:'right'},30.5-ancho);
 d.setDrawColor(210);d.setLineWidth(.08);d.line(cx,cy+.8,cx+32,cy+.8)});
 const m=num(t.muestra),v=num(t.pilado),lot=num(t.lote);let o=num(t.oro);if(isNaN(o))o=v-['malla','mano','densi'].reduce((a,k)=>a+(num(t[k])||0),0);
 const hay=m>0&&v<=m&&o>=0&&o<=v;
-[['VERDE TOTAL',v],['VERDE ORO',o]].forEach(([titulo,g],j)=>{const bx=x+2+j*34;d.setDrawColor(0);d.setLineWidth(.35);d.roundedRect(bx,y+69.3,32,9,1.2,1.2,'S');
-txt(titulo,bx+16,y+72.3,5,true,80,{align:'center'});txt(hay?f(g/m*100)+' %'+(lot>0?' · '+f(lot*g/m)+' lb':''):'—',bx+16,y+76.6,7.5,true,0,{align:'center'},30)})});
-bajar(d,'analisis-etiqueta-7x8.pdf');
+[['VERDE TOTAL',v],['VERDE ORO',o]].forEach(([titulo,g],j)=>{const bx=x+2+j*34;d.setDrawColor(0);d.setLineWidth(.35);d.roundedRect(bx,y+69.3*alto,32,9*alto,1.2,1.2,'S');
+txt(titulo,bx+16,y+72.3*alto,5,true,80,{align:'center'});txt(hay?f(g/m*100)+' %'+(lot>0?' · '+f(lot*g/m)+' lb':''):'—',bx+16,y+76.6*alto,7.5,true,0,{align:'center'},30)})});
+bajar(d,llena?'analisis-hoja-llena.pdf':'analisis-etiqueta-7x8.pdf');
 api('exportar',{ids:lotes.map(l=>l.id),tipo:'análisis de laboratorio 7×8 cm'}).catch(()=>aviso('PDF generado, pero no se anotó en el registro.'))}
 function analisisCarta(lotes){const list=lotes.map(l=>l.datos);
 const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'});
