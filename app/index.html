@@ -48,7 +48,9 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 <header id="marca"><b>GARRIDO</b><span>SPECIALTY COFFEE</span></header>
 <main>
 <section id="v-buscar">
-<input id="q" type="search" placeholder="Buscar por PP, PG, nombre o proceso" aria-label="Buscar lote" autocomplete="off">
+<input id="q" type="search" placeholder="Nombre, PP o PG" aria-label="Buscar por nombre, PP o PG" autocomplete="off">
+<div class="g" style="margin-top:10px"><label class="full">Finca<select id="f-finca"></select></label><label>Variedad<select id="f-variedad"></select></label><label>Proceso<select id="f-proceso"></select></label></div>
+<button id="sinfiltro" class="alt ancho" hidden>Quitar filtros</button>
 <div id="seleccion" class="carta" hidden style="margin-top:12px">
 <b id="cuantos"></b>
 <button id="sueltas" class="ancho">Etiquetas de cata (PDF)</button>
@@ -99,7 +101,7 @@ nav button[aria-current]{background:var(--verde);color:var(--sobre)}
 </main>
 <div id="aviso" role="status"></div>
 <nav>
-<button data-v="buscar" aria-current="page">Buscar</button>
+<button data-v="buscar" aria-current="page">Lotes</button>
 <button data-v="lote">Nuevo lote</button>
 <button data-v="catas">Catas</button>
 <button data-v="dia">Historial</button>
@@ -245,13 +247,22 @@ b.append(s,m);b.onclick=()=>abrir(l);
 const a=document.createElement('div');a.className='acciones';
 [['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Eliminar','rojo',()=>eliminar(l)]].forEach(([x,cl,fn])=>{const n=document.createElement('button');n.textContent=x;n.className=cl;n.onclick=fn;a.append(n)});
 c.append(k,b,a);return c}
+// --- filtros ---
+const FILTROS=['finca','variedad','proceso'];
+const filtrosPuestos=()=>Object.fromEntries(FILTROS.map(k=>[k,$('f-'+k).value]).filter(([,v])=>v));
+async function cargarOpciones(){const j=await api('opciones');FILTROS.forEach(k=>{const s=$('f-'+k),antes=s.value;s.textContent='';s.add(new Option(k==='proceso'?'Todos':'Todas',''));
+(j[k]||[]).forEach(v=>s.add(new Option(v,v)));s.value=antes;if(s.selectedIndex<0)s.value=''})}
+FILTROS.forEach(k=>{$('f-'+k).add(new Option('Cargando…',''));$('f-'+k).onchange=()=>buscar().catch(e=>aviso(e.message))});
+$('sinfiltro').onclick=()=>{FILTROS.forEach(k=>$('f-'+k).value='');$('q').value='';buscar().catch(e=>aviso(e.message))};
 async function buscar(mas){
 const q=$('q').value.trim(),n=++turno;
-const j=await api('buscar',{q,desde:mas?vistos.length:0});if(n!==turno)return;
+const filtros=filtrosPuestos(),filtrando=Object.keys(filtros).length>0;
+const j=await api('buscar',{q,filtros,desde:mas?vistos.length:0});if(n!==turno)return;
+$('sinfiltro').hidden=!(filtrando||q);
 fincas=j.fincas||fincas;vistos=mas?vistos.concat(j.lotes):j.lotes;
 const box=$('lista');if(!mas)box.textContent='';j.lotes.forEach(l=>box.append(fila(l)));
-if(!vistos.length)box.textContent=q?'No se encontró ningún lote.':'Todavía no hay lotes. Toca “Nuevo lote”.';
-$('titulo').textContent=q?'Resultados':'Lotes';$('mas').hidden=!j.hayMas;
+if(!vistos.length)box.textContent=q||filtrando?'No se encontró ningún lote.':'Todavía no hay lotes. Toca “Nuevo lote”.';
+$('titulo').textContent=filtrando?j.total+(j.total===1?' lote':' lotes'):q?'Resultados':'Lotes';$('mas').hidden=!j.hayMas;
 $('panel').hidden=j.rol!=='admin';$('entrar').hidden=j.rol==='admin'}
 let espera;$('q').oninput=()=>{clearTimeout(espera);if($('q').value.trim().toLowerCase()==='#admin'){$('q').value='';abrirAdmin();return}espera=setTimeout(()=>buscar().catch(e=>aviso(e.message)),450)};
 $('mas').onclick=()=>buscar(true).catch(e=>aviso(e.message));
@@ -322,7 +333,7 @@ window.addEventListener('hashchange',()=>{if(location.hash==='#admin')abrirAdmin
 $('maslog').onclick=()=>registro(true).catch(e=>aviso(e.message));
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{const v=b.dataset.v;
 if(v==='lote'){abrir(null);return}ver(v);
-if(v==='buscar')buscar().catch(e=>aviso(e.message));
+if(v==='buscar')cargarOpciones().then(()=>buscar()).catch(e=>aviso(e.message));
 if(v==='catas')verCatas().catch(e=>aviso(e.message));
 if(v==='dia')verDia().catch(e=>aviso(e.message));
 if(v==='admin'&&clave)registro().catch(e=>aviso(e.message))});
@@ -334,10 +345,11 @@ if(t!==version&&!sucio()&&!elegidos.size)location.reload()}catch(e){}}
 revisarVersion();setInterval(()=>{if(!document.hidden)revisarVersion()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)revisarVersion()});
 // La lista se refresca sola, para ver lo que guardan los demás sin cerrar la app.
-const refrescar=()=>{if(!document.hidden&&!$('v-buscar').hidden&&vistos.length<=30&&document.activeElement!==$('q'))buscar().catch(()=>{})};
+const refrescar=()=>{if(!document.hidden&&!$('v-buscar').hidden&&vistos.length<=30&&document.activeElement!==$('q')&&!Object.keys(filtrosPuestos()).length&&document.activeElement.tagName!=='SELECT')buscar().catch(()=>{})};
 setInterval(refrescar,30000);document.addEventListener('visibilitychange',refrescar);
 window.addEventListener('beforeunload',e=>{if(sucio())e.preventDefault()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+cargarOpciones().catch(()=>{});
 buscar().catch(e=>{if(clave){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
 </script>
 </body>

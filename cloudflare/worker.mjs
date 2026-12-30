@@ -114,10 +114,31 @@ export class Almacen extends DurableObject {
     if (p.accion === "buscar") {
       const palabras = limpio(p.q || "").match(/[a-z0-9]+/g) || [];
       const desde = Math.max(0, Math.floor(Number(p.desde) || 0));
+      // Con filtros de finca, variedad o proceso se revisan los lotes uno por uno.
+      const filtros = ["finca", "variedad", "proceso"].map(k => [k, limpio(p.filtros?.[k] || "").trim()]).filter(([, v]) => v);
+      if (filtros.length) {
+        const todos = this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY num").filter(f => {
+          const d = JSON.parse(f.datos);
+          d.finca ||= this.fincaDe(d.nombre) || "";
+          const texto = limpio([f.num, d.pp, d.pg, d.nombre, d.finca, d.variedad, d.proceso].filter(Boolean).join(" ")).match(/[a-z0-9]+/g) || [];
+          return filtros.every(([k, v]) => limpio(d[k] || "").trim() === v) && palabras.every(x => texto.some(t => t.startsWith(x)));
+        });
+        return json({ rol, fincas: this.fincas(), total: todos.length, lotes: todos.slice(desde, desde + POR_PAGINA).map(f => this.salida(f)), hayMas: todos.length > desde + POR_PAGINA });
+      }
       const filas = palabras.length
         ? this.filas("SELECT l.* FROM indice JOIN lotes l ON l.n = indice.rowid WHERE indice MATCH ? AND l.borrado IS NULL ORDER BY l.num LIMIT ? OFFSET ?", palabras.map(x => '"' + x + '"*').join(" "), POR_PAGINA + 1, desde)
         : this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY num LIMIT ? OFFSET ?", POR_PAGINA + 1, desde);
       return json({ rol, fincas: this.fincas(), lotes: filas.slice(0, POR_PAGINA).map(f => this.salida(f)), hayMas: filas.length > POR_PAGINA });
+    }
+
+    if (p.accion === "opciones") {
+      const valores = { finca: new Map(), variedad: new Map(), proceso: new Map() };
+      for (const f of this.filas("SELECT datos FROM lotes WHERE borrado IS NULL")) {
+        const d = JSON.parse(f.datos);
+        d.finca ||= this.fincaDe(d.nombre) || "";
+        for (const k in valores) { const v = String(d[k] || "").trim(); if (v) valores[k].set(limpio(v), v.toUpperCase()); }
+      }
+      return json(Object.fromEntries(Object.entries(valores).map(([k, m]) => [k, [...m.values()].sort()])));
     }
 
     if (p.accion === "dia") {
