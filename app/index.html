@@ -41,8 +41,6 @@ table{width:100%;border-collapse:collapse}td{padding:6px 2px;border-top:1px soli
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--carta);border-top:1px solid var(--linea);padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 8px);gap:8px;z-index:2}
 nav button{flex:1;max-width:220px;margin:auto;background:none;border:0;color:var(--suave)}
 nav button[aria-current]{background:var(--verde);color:var(--sobre)}
-.dia>summary{cursor:pointer;font-weight:700;text-transform:uppercase;letter-spacing:.08em;text-align:center;padding:14px;margin:10px 0;border:1px solid #000;border-radius:12px}
-.dia[open]>summary{background:#000;color:#fff}
 /* marca */
 body{font-family:Inter,system-ui,sans-serif}
 header{border:0;border-radius:0 0 24px 24px;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 12px}
@@ -150,7 +148,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <div id="crop" hidden></div>
 <input id="qc" type="search" placeholder="Buscar muestra por PP, PG o nombre" aria-label="Buscar muestra" autocomplete="off">
 <div id="listacatas"></div>
-<button id="mascatas" class="alt ancho" hidden>Ver más</button>
+<button id="mascatas" class="alt ancho" hidden>Ver días anteriores</button>
 </section>
 
 <section id="v-dia" hidden>
@@ -650,15 +648,24 @@ q.onclick=async()=>{if(!confirm('¿Quitar esta cata?'))return;try{if(x.espera){e
 return c}
 const nombreDia=x=>{const d=new Date(x),hoyD=new Date(),ayer=new Date(hoyD.getFullYear(),hoyD.getMonth(),hoyD.getDate()-1),igual=o=>d.toDateString()===o.toDateString();
 return(igual(hoyD)?'Hoy':igual(ayer)?'Ayer':d.toLocaleDateString('es-PA',{weekday:'long'}))+' '+cuando(x).slice(0,10)};
-let catasVistas=0,turnoCatas=0,esperaCatas,ultimoDia='',grupo=null;const diasAbiertos=new Set();
-async function verCatas(mas){const q=$('qc').value.trim(),n=++turnoCatas,j=await api('catasPorDia',{q,desde:mas?catasVistas:0}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;mas=false;return{catas:catasLocales(q),hayMas:false}});if(n!==turnoCatas)return;
-const box=$('listacatas');if(!mas){box.textContent='';catasVistas=0;ultimoDia='';grupo=null}catasVistas+=j.catas.length;
-// Cada fecha se abre y se cierra al tocarla; lo abierto se recuerda al volver a pintar.
-j.catas.forEach(x=>{const dia=nombreDia(x.t);if(dia!==ultimoDia){ultimoDia=dia;grupo=document.createElement('details');grupo.className='dia';
-const g=grupo,h=document.createElement('summary');h.textContent=dia;g.append(h);g.open=!!q||diasAbiertos.has(dia);
-const delGrupo=j.catas.filter(y=>nombreDia(y.t)===dia&&y.planillas.length),todas=document.createElement('button');todas.type='button';todas.className='alt ancho';todas.textContent='Imprimir las catas de este día';todas.style.margin='0 0 10px';todas.onclick=()=>planillaPDF(delGrupo);if(delGrupo.length)g.append(todas);
-h.onclick=()=>{g.open?diasAbiertos.delete(dia):diasAbiertos.add(dia)};box.append(g)}grupo.append(tarjetaCata(x))});
-if(!catasVistas)box.textContent=q?'No se encontró ninguna muestra.':'Todavía no hay muestras.';$('mascatas').hidden=!j.hayMas}
+let turnoCatas=0,esperaCatas,diasPedidos=6,diaElegido='';
+// Cada día es un cuadro; al tocarlo salen sus muestras abajo y al tocarlo otra vez se cierran.
+async function verCatas(mas){const q=$('qc').value.trim(),n=++turnoCatas;if(mas)diasPedidos+=6;
+let catas=[],hayMas=true,dias=[];
+// Se pide hasta tener los días completos: el último puede venir a medias y se deja para después.
+while(hayMas&&dias.length<=diasPedidos){const j=await api('catasPorDia',{q,desde:catas.length}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;catas=[];return{catas:catasLocales(q),hayMas:false}});if(n!==turnoCatas)return;
+catas=catas.concat(j.catas);hayMas=j.hayMas;dias=[...new Set(catas.map(x=>nombreDia(x.t)))]}
+if(hayMas)dias.pop();
+const box=$('listacatas'),grid=document.createElement('div'),abajo=document.createElement('div');grid.className='casillas';grid.setAttribute('role','group');grid.setAttribute('aria-label','Días');
+const delDia=d=>catas.filter(x=>nombreDia(x.t)===d);
+function pintar(){abajo.textContent='';[...grid.children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.dia===diaElegido));
+(diaElegido&&dias.includes(diaElegido)?[diaElegido]:q?dias:[]).forEach(d=>{const h=document.createElement('h2');h.textContent=d;abajo.append(h);
+const con=delDia(d).filter(y=>y.planillas.length);if(con.length){const t=document.createElement('button');t.type='button';t.className='alt ancho';t.textContent='Imprimir las catas de este día';t.style.margin='0 0 10px';t.onclick=()=>planillaPDF(con);abajo.append(t)}
+delDia(d).forEach(x=>abajo.append(tarjetaCata(x)))})}
+dias.forEach(d=>{const b=document.createElement('button'),e=document.createElement('small'),c=delDia(d).length;b.type='button';b.dataset.dia=d;const corte=d.lastIndexOf(' '),f=document.createElement('small');b.textContent=corte>0?d.slice(0,corte):'';f.textContent=d.slice(corte+1);f.style.whiteSpace='nowrap';e.textContent=c+(c===1?' muestra':' muestras');b.append(f,e);
+b.onclick=()=>{diaElegido=diaElegido===d?'':d;pintar()};grid.append(b)});
+box.textContent='';box.append(grid,abajo);pintar();
+if(!dias.length)box.textContent=q?'No se encontró ninguna muestra.':'Todavía no hay muestras.';$('mascatas').hidden=!hayMas}
 $('qc').oninput=()=>{clearTimeout(esperaCatas);esperaCatas=setTimeout(()=>verCatas().catch(e=>aviso(e.message)),450)};
 $('mascatas').onclick=()=>verCatas(true).catch(e=>aviso(e.message));
 $('otra').onclick=async()=>{try{const r=await guardar();if(!r)return;if(r==='pendiente'){aviso('Sin internet: la cata se anota cuando el lote se envíe.');return}const j=await catar(actual._id);if(j&&!j.espera){actual.cata=original.cata=j.datos.cata;conteo(j);buscar().catch(()=>{})}}catch(e){aviso(e.message)}};
