@@ -68,6 +68,7 @@ export class Almacen extends DurableObject {
     this.sql.exec("CREATE INDEX IF NOT EXISTS catas_t ON catas (t)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS planillas (i INTEGER PRIMARY KEY AUTOINCREMENT, lote TEXT NOT NULL, cata INTEGER NOT NULL, t INTEGER NOT NULL, quien TEXT, ficha TEXT NOT NULL)");
     this.sql.exec("CREATE INDEX IF NOT EXISTS planillas_lote ON planillas (lote)");
+    if (!this.filas("PRAGMA table_info(catas)").some(c => c.name === "cid")) this.sql.exec("ALTER TABLE catas ADD COLUMN cid TEXT");
     this.recuperar();
     this.numerar();
     this.sql.exec("CREATE TABLE IF NOT EXISTS ajustes (k TEXT PRIMARY KEY)");
@@ -166,6 +167,23 @@ export class Almacen extends DurableObject {
       return json({ rol, fincas: this.fincas(), lotes: filas.slice(0, POR_PAGINA).map(f => this.salida(f)), hayMas: filas.length > POR_PAGINA });
     }
 
+    // Copia para trabajar sin internet: los últimos 2000 lotes con sus catas. Si nada cambió, no se vuelve a mandar.
+    if (p.accion === "copia") {
+      const version = this.filas("SELECT max(i) AS v FROM registro")[0]?.v || 0;
+      if (p.version === version) return json({ igual: true });
+      const catas = new Map(), planillas = new Map();
+      const meter = (m, k, v) => m.has(k) ? m.get(k).push(v) : m.set(k, [v]);
+      for (const c of this.filas("SELECT i, lote, t, nota, cid FROM catas ORDER BY i")) meter(catas, c.lote, c);
+      for (const q of this.filas("SELECT i, lote, cata, ficha FROM planillas ORDER BY i")) meter(planillas, q.lote, { p: q.i, cata: q.cata, ...JSON.parse(q.ficha) });
+      const lotes = this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY num DESC LIMIT 2000").map(f => {
+        const d = JSON.parse(f.datos), cs = catas.get(f.id) || [], ps = planillas.get(f.id) || [];
+        d.cata = "01"; d.finca ||= this.fincaDe(d.nombre) || "";
+        return { id: f.id, n: f.num || f.n, creado: f.creado || f.editado, datos: d, catas: 1 + cs.length, puntaje: mediana(ps.map(q => q.puntaje)),
+          lista: [{ i: 0, t: f.creado || f.editado, nota: "" }, ...cs].map(c => ({ i: c.i, t: c.t, cid: c.cid || "", nota: c.nota || "", planillas: ps.filter(q => q.cata === c.i) })) };
+      });
+      return json({ version, lotes, fincas: this.fincas() });
+    }
+
     if (p.accion === "opciones") {
       const valores = { finca: new Map(), variedad: new Map(), proceso: new Map() };
       for (const f of this.filas("SELECT datos FROM lotes WHERE borrado IS NULL")) {
@@ -241,17 +259,26 @@ export class Almacen extends DurableObject {
       if (!f || f.borrado) return json({ error: "Ese lote ya no existe." }, 404);
       const lote = nombreDe(JSON.parse(f.datos));
       const anotarPlanilla = (cata, ficha) => this.sql.exec("INSERT INTO planillas (lote, cata, t, quien, ficha) VALUES (?, ?, ?, ?, ?)", f.id, cata, Date.now(), quien, JSON.stringify(ficha));
-      if (p.accion === "catar") {
+      const pid = String(p.ficha?.pid || "").slice(0, 40), cid = String(p.cid || "").slice(0, 40);
+      // Lo enviado desde un teléfono sin señal puede llegar dos veces: cada cata y puntaje lleva su propia marca.
+      const repetida = () => pid && this.planillas(f.id).some(q => q.pid === pid);
+      const porCid = () => cid ? this.filas("SELECT i FROM catas WHERE cid = ? AND lote = ?", cid, f.id)[0]?.i : undefined;
+      const hora = Number(p.t) > Date.now() - 30 * 864e5 && Number(p.t) < Date.now() ? Math.floor(Number(p.t)) : Date.now();
+      if (p.accion === "catar" && porCid() === undefined) {
         const ficha = fichaDe(p.ficha);
+        if (pid) ficha.pid = pid;
         const nota = String(p.nota || (ficha.puntaje === undefined && p.ficha?.comentario) || "").slice(0, 300);
-        this.sql.exec("INSERT INTO catas (lote, t, quien, nota) VALUES (?, ?, ?, ?)", f.id, Date.now(), quien, nota);
+        this.sql.exec("INSERT INTO catas (lote, t, quien, nota, cid) VALUES (?, ?, ?, ?, ?)", f.id, hora, quien, nota, cid || null);
         if (ficha.puntaje !== undefined) anotarPlanilla(this.filas("SELECT last_insert_rowid() AS i")[0].i, ficha);
         this.anotar(quien, "registró una cata de", lote + (nota ? " (" + nota + ")" : ""));
       }
       if (p.accion === "puntuar") {
-        const ficha = fichaDe(p.ficha), cata = Number(p.i) || 0;
+        const ficha = fichaDe(p.ficha), cata = cid ? porCid() : Number(p.i) || 0;
+        if (pid) ficha.pid = pid;
+        if (cata === undefined) return json({ error: "Esa cata ya no existe." }, 404);
         if (ficha.puntaje === undefined) return json({ error: "Faltan puntos en la planilla." }, 400);
         if (cata && !this.filas("SELECT i FROM catas WHERE i = ? AND lote = ?", cata, f.id).length) return json({ error: "Esa cata ya no existe." }, 404);
+        if (!p.planilla && repetida()) return json(this.salida(f));
         if (p.planilla) this.sql.exec("UPDATE planillas SET ficha = ? WHERE i = ? AND lote = ?", JSON.stringify(ficha), Number(p.planilla) || 0, f.id);
         else anotarPlanilla(cata, ficha);
         this.anotar(quien, p.planilla ? "cambió un puntaje de" : "puntuó", lote + " (" + ficha.puntaje + " pts)");

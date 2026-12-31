@@ -251,7 +251,7 @@ const box=$('alertas');box.textContent='';lista.forEach(x=>{const p=document.cre
 const SINRED='Sin conexión a internet.';
 const leerCola=()=>{try{return JSON.parse(localStorage.getItem('pendientes'))||[]}catch(e){return[]}};
 function escribirCola(l){localStorage.setItem('pendientes',JSON.stringify(l));pintarCola()}
-function pintarCola(){const l=leerCola(),b=$('cola');b.hidden=!l.length;b.textContent=l.length?'Sin enviar: '+l.length+(l.length===1?' lote':' lotes')+' ('+l.map(x=>x.nombre).join(', ')+'). Se envía al volver el internet.':''}
+function pintarCola(){const l=leerCola(),c=leerCatas(),b=$('cola'),t=[];if(l.length)t.push(l.length+(l.length===1?' lote':' lotes')+' ('+l.map(x=>x.nombre).join(', ')+')');if(c.length)t.push(c.length+(c.length===1?' cata o puntaje':' catas o puntajes'));b.hidden=!t.length;b.textContent=t.length?'Sin enviar: '+t.join(' y ')+'. Se envía al volver el internet.':''}
 function encolar(x){const l=leerCola(),y=l.find(e=>e.id===x.id);if(y){Object.assign(y.cambios,x.cambios);y.corregir=y.corregir||x.corregir;y.nombre=x.nombre}else l.push(x);
 try{escribirCola(l)}catch(e){throw new Error('Sin internet y el teléfono no deja guardar. No cierres la app.')}}
 let enviando=false;
@@ -261,6 +261,41 @@ for(const x of leerCola()){try{await api('guardar',{id:x.id,corregir:x.corregir,
 catch(e){if(e.message===SINRED)break;aviso(x.nombre+': '+e.message);if(!/eliminado/.test(e.message))continue}
 escribirCola(leerCola().filter(y=>JSON.stringify(y)!==JSON.stringify(x)))}
 enviando=false;if(enviados){aviso(enviados+(enviados===1?' lote enviado.':' lotes enviados.'));buscar().catch(()=>{});cargarOpciones().catch(()=>{})}}
+
+// --- copia en el teléfono: para buscar, ver y catar sin señal ---
+let copia={version:-1,lotes:[]};
+const baul=(modo,fn)=>new Promise((ok,mal)=>{const a=indexedDB.open('etiquetas',1);a.onupgradeneeded=()=>a.result.createObjectStore('copia');a.onerror=()=>mal(a.error);
+a.onsuccess=()=>{const t=a.result.transaction('copia',modo),r=fn(t.objectStore('copia'));t.oncomplete=()=>{a.result.close();ok(r.result)};t.onerror=()=>mal(t.error)}});
+const copiaLista=baul('readonly',s=>s.get('lotes')).then(v=>{if(v)copia=v}).catch(()=>{});
+async function bajarCopia(){try{await copiaLista;const j=await api('copia',{version:copia.version});if(j.igual)return;copia={version:j.version,lotes:j.lotes};fincas=j.fincas||fincas;
+try{localStorage.setItem('fincas',JSON.stringify(fincas))}catch(e){}await baul('readwrite',s=>s.put(copia,'lotes'))}catch(e){}}
+const leerCatas=()=>{try{return JSON.parse(localStorage.getItem('catasCola'))||[]}catch(e){return[]}};
+function escribirCatas(l){try{localStorage.setItem('catasCola',JSON.stringify(l))}catch(e){throw new Error('El teléfono no deja guardar. No cierres la app.')}pintarCola()}
+const encolarCata=op=>escribirCatas(leerCatas().concat({...op,k:nuevoId(),t:Date.now()}));
+let enviandoCatas=false;
+async function enviarCatas(){if(enviandoCatas||!leerCatas().length)return;enviandoCatas=true;let n=0;
+const enEspera=new Set(leerCola().map(x=>x.id)); // primero tiene que llegar el lote
+for(const op of leerCatas()){if(enEspera.has(op.id))continue;try{await api(op.tipo,{id:op.id,i:op.i,cid:op.cid,planilla:op.planilla,ficha:op.ficha,t:op.t});n++}catch(e){if(e.message===SINRED)break;aviso('Cata de '+op.nombre+': '+e.message)}
+escribirCatas(leerCatas().filter(y=>y.k!==op.k))}
+enviandoCatas=false;if(n){aviso(n===1?'Cata enviada.':n+' catas enviadas.');bajarCopia();if(!$('v-catas').hidden)verCatas().catch(()=>{});buscar().catch(()=>{})}}
+// Los lotes de la copia, con lo que todavía está en espera encima.
+function lotesLocales(){const m=new Map(copia.lotes.map(l=>[l.id,{...l,datos:{...l.datos}}]));
+leerCola().forEach(x=>{const l=m.get(x.id);if(l)Object.assign(l.datos,x.cambios);else m.set(x.id,{id:x.id,n:0,creado:x.creado,catas:1,puntaje:'',datos:{...x.cambios},lista:[{i:0,t:x.creado,nota:'',cid:'',planillas:[]}]})});
+return[...m.values()].sort((a,b)=>(b.n||1e9)-(a.n||1e9))}
+const llano=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const coincide=(l,q)=>{const d=l.datos,t=llano([l.n,d.pp,d.pg,d.nombre,d.finca,d.variedad,d.proceso].join(' '));return llano(q).split(/\s+/).every(p=>t.includes(p))};
+const puntajeDe=f=>{const k=['aroma','sabor','regusto','acidez','cuerpo','balance','general'];if(k.some(x=>!f?.[x]))return undefined;const n=x=>Number(f[x]||0);
+return Math.max(0,k.reduce((a,x)=>a+n(x),0)+2*(n('uniformidad')+n('limpia')+n('dulzor')-n('leves'))-4*n('graves'))};
+const medianaDe=l=>{const o=l.filter(v=>v!==undefined).map(Number).sort((a,b)=>a-b),m=o.length>>1;return o.length?String(Math.round((o.length%2?o[m]:(o[m-1]+o[m])/2)*100)/100):''};
+function catasLocales(q){const ops=leerCatas(),salida=[];
+for(const l of lotesLocales()){if(q&&!coincide(l,q))continue;
+const lista=(l.lista||[]).map(c=>({...c,planillas:[...c.planillas]}));
+ops.filter(o=>o.id===l.id).forEach(o=>{const f=o.ficha||{},nueva={...f,puntaje:puntajeDe(f),espera:o.k};
+if(o.tipo==='catar')lista.push({i:0,t:o.t,cid:o.cid,nota:nueva.puntaje===undefined?f.comentario||'':'',planillas:nueva.puntaje===undefined?[]:[nueva],espera:o.cid});
+else{const c=lista.find(c=>o.cid?c.cid===o.cid:!c.espera&&c.i===o.i);if(!c)return;const n=c.planillas.findIndex(p=>o.planilla&&p.p===o.planilla);n<0?c.planillas.push(nueva):c.planillas[n]={...nueva,p:o.planilla}}});
+const todas=lista.flatMap(c=>c.planillas.map(p=>p.puntaje)),lote={id:l.id,n:l.n,datos:l.datos,puntaje:medianaDe(todas)};
+lista.forEach((c,n)=>salida.push({t:c.t,vez:n+1,i:c.i,cid:c.cid,nota:c.nota,espera:c.espera,planillas:c.planillas,mediana:medianaDe(c.planillas.map(p=>p.puntaje)),total:todas.length,lote}))}
+return salida.sort((a,b)=>b.t-a.t).slice(0,100)}
 
 // --- servidor ---
 let clave='',equipo='';
@@ -413,7 +448,7 @@ function fila(l){const t=l.datos,c=document.createElement('div');c.className='ca
 const k=document.createElement('input');k.type='checkbox';k.checked=elegidos.has(l.id);k.setAttribute('aria-label','Elegir lote '+l.n);k.onchange=()=>{k.checked?elegidos.set(l.id,l):elegidos.delete(l.id);pintarSeleccion()};
 const b=document.createElement('button');b.className='abrir';
 const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
-const m=document.createElement('small');m.textContent=['N° '+dos(l.n),t.finca,l.catas&&veces(l.catas),l.puntaje&&l.puntaje+' pts',t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
+const m=document.createElement('small');m.textContent=[l.n?'N° '+dos(l.n):'Sin enviar',t.finca,l.catas&&veces(l.catas),l.puntaje&&l.puntaje+' pts',t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
 b.append(s,m);b.onclick=()=>abrir(l);
 const a=document.createElement('div');a.className='acciones';
 [['Editar','alt',()=>abrir(l)],['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Eliminar','rojo',()=>eliminar(l)]].forEach(([x,cl,fn])=>{const n=document.createElement('button');n.textContent=x;n.className=cl;n.onclick=fn;a.append(n)});
@@ -421,24 +456,26 @@ c.append(k,b,a);return c}
 // --- filtros ---
 const FILTROS=['finca','variedad','proceso'];
 const filtrosPuestos=()=>Object.fromEntries(FILTROS.map(k=>[k,$('f-'+k).value]).filter(([,v])=>v));
-async function cargarOpciones(){const j=await api('opciones');FILTROS.forEach(k=>{const s=$('f-'+k),antes=s.value;s.textContent='';s.add(new Option(k==='proceso'?'Todos':'Todas',''));
+async function cargarOpciones(){const j=await api('opciones').catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;const r={};FILTROS.forEach(k=>r[k]=[...new Set(lotesLocales().map(l=>l.datos[k]).filter(Boolean))].sort());return r});FILTROS.forEach(k=>{const s=$('f-'+k),antes=s.value;s.textContent='';s.add(new Option(k==='proceso'?'Todos':'Todas',''));
 (j[k]||[]).forEach(v=>s.add(new Option(v,v)));s.value=antes;if(s.selectedIndex<0)s.value=''})}
 FILTROS.forEach(k=>{$('f-'+k).add(new Option('Cargando…',''));$('f-'+k).onchange=()=>buscar().catch(e=>aviso(e.message))});
 $('sinfiltro').onclick=()=>{FILTROS.forEach(k=>$('f-'+k).value='');$('q').value='';buscar().catch(e=>aviso(e.message))};
 async function buscar(mas){
 const q=$('q').value.trim(),n=++turno;
 const filtros=filtrosPuestos(),filtrando=Object.keys(filtros).length>0;
-const j=await api('buscar',{q,filtros,desde:mas?vistos.length:0});if(n!==turno)return;
+const j=await api('buscar',{q,filtros,desde:mas?vistos.length:0}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;
+const todos=lotesLocales().filter(l=>(!q||coincide(l,q))&&Object.entries(filtros).every(([k,v])=>llano(l.datos[k])===llano(v))),desde=mas?vistos.length:0;
+return{lotes:todos.slice(desde,desde+30),total:todos.length,hayMas:todos.length>desde+30,sinRed:true}});if(n!==turno)return;
 $('sinfiltro').hidden=!(filtrando||q);
 fincas=j.fincas||fincas;try{localStorage.setItem('fincas',JSON.stringify(fincas))}catch(e){}
 $('todos').hidden=!j.lotes.length&&!mas;vistos=mas?vistos.concat(j.lotes):j.lotes;
 const box=$('lista');if(!mas)box.textContent='';j.lotes.forEach(l=>box.append(fila(l)));
 if(!vistos.length)box.textContent=q||filtrando?'No se encontró ningún lote.':'Todavía no hay lotes. Toca “Nuevo lote”.';
 $('titulo').textContent=filtrando?j.total+(j.total===1?' lote':' lotes'):q?'Resultados':'Lotes';$('mas').hidden=!j.hayMas;
-$('panel').hidden=j.rol!=='admin';$('entrar').hidden=j.rol==='admin'}
+if(!j.sinRed){$('panel').hidden=j.rol!=='admin';$('entrar').hidden=j.rol==='admin'}}
 let espera;$('q').oninput=()=>{clearTimeout(espera);if($('q').value.trim().toLowerCase()==='#admin'){$('q').value='';abrirAdmin();return}espera=setTimeout(()=>buscar().catch(e=>aviso(e.message)),450)};
 $('mas').onclick=()=>buscar(true).catch(e=>aviso(e.message));
-$('excel').onclick=async()=>{try{const ids=enOrden().map(l=>l.id),j=await api('lotes',{ids});bajarExcel(j.lotes,'lotes-garrido-'+hoy()+'.xlsx');api('exportar',{ids,tipo:'Excel'}).catch(()=>{})}catch(e){aviso(e.message)}};
+$('excel').onclick=async()=>{try{const ids=enOrden().map(l=>l.id),j=await api('lotes',{ids}).catch(e=>{if(e.message!==SINRED)throw e;return{lotes:enOrden()}});bajarExcel(j.lotes,'lotes-garrido-'+hoy()+'.xlsx');api('exportar',{ids,tipo:'Excel'}).catch(()=>{})}catch(e){aviso(e.message)}};
 $('todos').onclick=()=>{vistos.forEach(l=>elegidos.set(l.id,l));$('lista').querySelectorAll('input[type=checkbox]').forEach(k=>k.checked=true);pintarSeleccion()};
 $('verfinca').onclick=async()=>{const box=$('porfinca');if(!box.hidden){box.hidden=true;$('verfinca').textContent='Resumen por finca';return}
 try{const j=await api('resumen'),n=x=>x.toLocaleString('es-PA',{maximumFractionDigits:0});box.textContent='';
@@ -482,30 +519,36 @@ return new Promise(ok=>{g.onclose=()=>ok(g.returnValue==='ok'?Object.fromEntries
 g.showModal();g.scrollTop=0})}
 $('ficha-ok').onclick=e=>{if(totalDe()===null){e.preventDefault();aviso('Faltan puntos en la planilla.');$('ficha-total').scrollIntoView({block:'nearest'})}};
 async function catar(id){const ficha=await pedirFicha('Volver a catar',{},true);if(!ficha)return null;
-const j=await api('catar',{id,ficha});aviso('Cata registrada. '+veces(j.catas)+'.');return j}
+const cid=nuevoId();if(puntajeDe(ficha)!==undefined)ficha.pid=nuevoId();
+try{if(leerCola().some(x=>x.id===id))throw new Error(SINRED);const j=await api('catar',{id,cid,ficha});aviso('Cata registrada. '+veces(j.catas)+'.');bajarCopia();return j}
+catch(e){if(e.message!==SINRED)throw e;const l=lotesLocales().find(x=>x.id===id);encolarCata({tipo:'catar',id,cid,ficha,nombre:l?.datos.nombre||'un lote'});aviso('Sin internet: la cata queda en este teléfono y se envía sola.');return{espera:true}}}
 function tarjetaCata(x){const l=x.lote,t=l.datos,c=document.createElement('div');c.className='carta';
 const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
-const m=document.createElement('div');m.textContent=['N° '+dos(l.n),t.pp&&'PP '+t.pp,t.proceso,cuando(x.t).slice(11),x.nota].filter(Boolean).join(' · ');
+const m=document.createElement('div');m.textContent=[l.n?'N° '+dos(l.n):'Lote sin enviar',t.pp&&'PP '+t.pp,t.proceso,cuando(x.t).slice(11),x.nota].filter(Boolean).join(' · ');
 const v=document.createElement('div');v.className='big';v.textContent=veces(x.vez);
 const b=document.createElement('button');b.textContent='Volver a catar';b.className='ancho';
 b.onclick=async()=>{b.disabled=true;try{if(await catar(l.id))await verCatas()}catch(e){aviso(e.message)}b.disabled=false};
 c.append(s,m,v);
 const titulo=veces(x.vez)+' · '+s.textContent,boton=(t,clase,f)=>{const n=document.createElement('button');n.type='button';n.textContent=t;n.className=clase;n.onclick=f;return n};
 const linea=(t,clase)=>{const n=document.createElement('div');n.textContent=t;if(clase)n.className=clase;c.append(n);return n};
-const puntuar=async(previa)=>{const ficha=await pedirFicha(titulo,previa,false);if(!ficha)return;try{await api('puntuar',{id:l.id,i:x.i,planilla:previa?.p,ficha});await verCatas();aviso('Puntaje guardado.')}catch(e){aviso(e.message)}};
-x.planillas.forEach((q,n)=>{const fl=linea('','planilla'),t=document.createElement('span');t.textContent=(q.catador||'Catador '+(n+1))+': '+Number(q.puntaje).toFixed(2)+(q.comentario?' · '+q.comentario:'');
-fl.append(t,boton('Editar','chico',()=>puntuar(q)),boton('Quitar','chico',async()=>{if(!confirm('¿Quitar este puntaje?'))return;try{await api('quitarPlanilla',{id:l.id,planilla:q.p});await verCatas()}catch(e){aviso(e.message)}}))});
+const puntuar=async(previa)=>{const ficha=await pedirFicha(titulo,previa,false);if(!ficha)return;try{
+if(previa?.espera){escribirCatas(leerCatas().map(o=>o.k===previa.espera?{...o,ficha:{...ficha,pid:o.ficha.pid}}:o));await verCatas();aviso('Puntaje guardado.');return}
+ficha.pid=previa?.pid||nuevoId();const op={id:l.id,i:x.i,cid:x.cid||undefined,planilla:previa?.p,ficha};
+try{if(x.espera||leerCola().some(y=>y.id===l.id))throw new Error(SINRED);await api('puntuar',op);bajarCopia();aviso('Puntaje guardado.')}catch(e){if(e.message!==SINRED)throw e;encolarCata({tipo:'puntuar',...op,nombre:s.textContent});aviso('Sin internet: el puntaje se envía solo.')}
+await verCatas()}catch(e){aviso(e.message)}};
+x.planillas.forEach((q,n)=>{const fl=linea('','planilla'),t=document.createElement('span');t.textContent=(q.catador||'Catador '+(n+1))+': '+Number(q.puntaje).toFixed(2)+(q.comentario?' · '+q.comentario:'')+(q.espera?' (sin enviar)':'');
+fl.append(t,boton('Editar','chico',()=>puntuar(q)),boton('Quitar','chico',async()=>{if(!confirm('¿Quitar este puntaje?'))return;try{if(q.espera){escribirCatas(leerCatas().filter(o=>o.k!==q.espera));await verCatas();return}await api('quitarPlanilla',{id:l.id,planilla:q.p});await verCatas()}catch(e){aviso(e.message)}}))});
 if(x.planillas.length)linea('Mediana: '+Number(x.mediana).toFixed(2)+' ('+x.planillas.length+(x.planillas.length===1?' puntaje)':' puntajes)'),'mediana');
 if(x.total>x.planillas.length)linea('Mediana del lote: '+Number(l.puntaje).toFixed(2)+' ('+x.total+' puntajes)','mediana');
 c.append(boton('Añadir puntaje','alt ancho',()=>puntuar()),b);
 // La primera cata es el ingreso del lote; solo se pueden quitar las repetidas.
-if(x.i){const q=document.createElement('button');q.textContent='Quitar esta cata';q.className='alt ancho';
-q.onclick=async()=>{if(!confirm('¿Quitar esta cata?'))return;try{await api('quitarCata',{id:l.id,i:x.i});await verCatas()}catch(e){aviso(e.message)}};c.append(q)}
+if(x.i||x.espera){const q=document.createElement('button');q.textContent='Quitar esta cata';q.className='alt ancho';
+q.onclick=async()=>{if(!confirm('¿Quitar esta cata?'))return;try{if(x.espera){escribirCatas(leerCatas().filter(o=>o.cid!==x.espera));await verCatas();return}await api('quitarCata',{id:l.id,i:x.i});await verCatas()}catch(e){aviso(e.message)}};c.append(q)}
 return c}
 const nombreDia=x=>{const d=new Date(x),hoyD=new Date(),ayer=new Date(hoyD.getFullYear(),hoyD.getMonth(),hoyD.getDate()-1),igual=o=>d.toDateString()===o.toDateString();
 return(igual(hoyD)?'Hoy':igual(ayer)?'Ayer':d.toLocaleDateString('es-PA',{weekday:'long'}))+' '+cuando(x).slice(0,10)};
 let catasVistas=0,turnoCatas=0,esperaCatas,ultimoDia='',grupo=null;const diasAbiertos=new Set();
-async function verCatas(mas){const q=$('qc').value.trim(),n=++turnoCatas,j=await api('catasPorDia',{q,desde:mas?catasVistas:0});if(n!==turnoCatas)return;
+async function verCatas(mas){const q=$('qc').value.trim(),n=++turnoCatas,j=await api('catasPorDia',{q,desde:mas?catasVistas:0}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;mas=false;return{catas:catasLocales(q),hayMas:false}});if(n!==turnoCatas)return;
 const box=$('listacatas');if(!mas){box.textContent='';catasVistas=0;ultimoDia='';grupo=null}catasVistas+=j.catas.length;
 // Cada fecha se abre y se cierra al tocarla; lo abierto se recuerda al volver a pintar.
 j.catas.forEach(x=>{const dia=nombreDia(x.t);if(dia!==ultimoDia){ultimoDia=dia;grupo=document.createElement('details');grupo.className='dia';
@@ -514,7 +557,7 @@ h.onclick=()=>{g.open?diasAbiertos.delete(dia):diasAbiertos.add(dia)};box.append
 if(!catasVistas)box.textContent=q?'No se encontró ninguna muestra.':'Todavía no hay muestras.';$('mascatas').hidden=!j.hayMas}
 $('qc').oninput=()=>{clearTimeout(esperaCatas);esperaCatas=setTimeout(()=>verCatas().catch(e=>aviso(e.message)),450)};
 $('mascatas').onclick=()=>verCatas(true).catch(e=>aviso(e.message));
-$('otra').onclick=async()=>{try{const r=await guardar();if(!r)return;if(r==='pendiente'){aviso('Sin internet: la cata se anota cuando el lote se envíe.');return}const j=await catar(actual._id);if(j){actual.cata=original.cata=j.datos.cata;conteo(j);buscar().catch(()=>{})}}catch(e){aviso(e.message)}};
+$('otra').onclick=async()=>{try{const r=await guardar();if(!r)return;if(r==='pendiente'){aviso('Sin internet: la cata se anota cuando el lote se envíe.');return}const j=await catar(actual._id);if(j&&!j.espera){actual.cata=original.cata=j.datos.cata;conteo(j);buscar().catch(()=>{})}}catch(e){aviso(e.message)}};
 // --- importar de Cropster ---
 let deCrop=[];
 function leerExcel(buf){return new Promise((ok,mal)=>{const w=new Worker('leer.js');w.onmessage=e=>{w.terminate();e.data.error?mal(new Error(e.data.error)):ok(e.data.filas)};w.onerror=()=>{w.terminate();mal(new Error('No se pudo abrir el lector. Revisa el internet e intenta de nuevo.'))};w.postMessage(buf,[buf])})}
@@ -615,7 +658,7 @@ setInterval(refrescar,30000);document.addEventListener('visibilitychange',refres
 window.addEventListener('beforeunload',e=>{if(sucio())e.preventDefault()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 cargarOpciones().catch(()=>{});
-pintarCola();pintarEspera();const sincronizar=()=>enviarCola().then(sincronizarCrop);sincronizar();window.addEventListener('online',sincronizar);setInterval(sincronizar,30000);
+pintarCola();pintarEspera();const sincronizar=()=>enviarCola().then(enviarCatas).then(sincronizarCrop).then(bajarCopia);sincronizar();window.addEventListener('online',sincronizar);setInterval(sincronizar,30000);
 buscar().catch(e=>{if(clave&&e.message!==SINRED){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
 </script>
 </body>
