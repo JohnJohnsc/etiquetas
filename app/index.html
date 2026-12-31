@@ -77,19 +77,15 @@ input.mal{border:2px solid #b00020}
 button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 .mediana{font-weight:700;font-size:1.1rem;text-align:center;margin-top:8px}
 #ficha-c select{width:100%}
-.casillas{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
-.casillas button{margin:0;padding:8px 2px;min-width:0;background:#fff;color:#000;border:1px solid #000;border-radius:8px;font-size:.82rem;font-weight:700;overflow-wrap:anywhere}
-.casillas button small{display:block;font-size:.7rem;font-weight:400}
-.casillas button[aria-pressed=true]{background:#000;color:#fff}
-.grupo{border:1px solid #000;border-radius:12px;background:#fff;margin-bottom:8px;overflow:hidden}
-.grupo summary{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;font-weight:700;cursor:pointer;list-style:none}
-.grupo summary::-webkit-details-marker{display:none}
-.grupo summary small{margin-left:auto;font-weight:400}
-.grupo summary::after{content:"▸"}
-.grupo[open] summary{background:#000;color:#fff}
-.grupo[open] summary small{color:#fff}
-.grupo[open] summary::after{content:"▾"}
-.grupo .cuerpo{padding:8px;background:#e4e3df}
+.variedades{border:1px solid #000;border-radius:12px;margin-top:10px}
+.variedades summary{display:flex;justify-content:space-between;gap:10px;padding:14px 16px;font-weight:700;cursor:pointer;list-style:none;background:#000;color:#fff;border-radius:11px}
+.variedades summary::-webkit-details-marker{display:none}
+.variedades summary::after{content:"▸"}
+.variedades[open] summary::after{content:"▾"}
+.variedades div{padding:8px 8px 0}
+.variedades button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin:0 0 8px;padding:14px 16px;background:#fff;color:#000;border:1px solid #000;border-radius:12px;font-size:1rem;font-weight:700;text-align:left}
+.variedades button small{font-weight:400;white-space:nowrap}
+.variedades button[aria-pressed=true]{background:#000;color:#fff}
 .tri{display:flex;margin-top:6px}.tri span{flex:1;font-size:.8rem}.tri b{display:block;font-size:1.2rem}
 </style>
 </head>
@@ -102,7 +98,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <button id="verfinca" class="alt ancho" style="margin:0 0 10px">Resumen por finca</button>
 <div id="porfinca" hidden></div>
 <input id="q" type="search" placeholder="Nombre, PP o PG" aria-label="Buscar por nombre, PP o PG" autocomplete="off">
-<div id="casillas" class="casillas" role="group" aria-label="Variedad"></div>
+<details id="variedades" class="variedades"><summary id="variedad-elegida">Variedad: Todas</summary><div id="casillas" role="group" aria-label="Variedad"></div></details>
 <div class="g" style="margin-top:10px"><label class="full">Finca<select id="f-finca"></select></label><label hidden>Variedad<select id="f-variedad"></select></label><label class="full">Proceso<select id="f-proceso"></select></label></div>
 <button id="sinfiltro" class="alt ancho" hidden>Quitar filtros</button>
 <div id="seleccion" class="carta" hidden style="margin-top:12px">
@@ -536,48 +532,32 @@ const casillaDe = d => {
 };
 const NOMBRE_LARGO={EV:'Ethiope Green Type',EB:'Ethiope Brown Type'};
 let porCasilla={};
-function casillas(box,lista,puesta,alTocar,contar){box.textContent='';lista.forEach(v=>{const b=document.createElement('button');b.type='button';b.textContent=v;b.setAttribute('aria-pressed',v===puesta);
-const s=[NOMBRE_LARGO[v],contar&&(porCasilla[v]||0)+((porCasilla[v]||0)===1?' lote':' lotes')].filter(Boolean).join(' · ');if(s){const e=document.createElement('small');e.textContent=s;b.append(e)}
-b.onclick=()=>alTocar(v===puesta?'':v);box.append(b)})}
-function pintarCasillas(){const lista=porCasilla.OTRAS||$('f-variedad').value==='OTRAS'?[...VARIEDADES,'OTRAS']:VARIEDADES;
-casillas($('casillas'),lista,$('f-variedad').value,v=>{$('f-variedad').value=v;pintarCasillas();buscar().catch(e=>aviso(e.message))},true)}
-
+const largo=v=>NOMBRE_LARGO[v]?v+' · '+NOMBRE_LARGO[v]:v;
+function pintarCasillas(){const puesta=$('f-variedad').value,box=$('casillas');box.textContent='';$('variedad-elegida').textContent='Variedad: '+(puesta?largo(puesta):'Todas');
+['',...VARIEDADES,'OTRAS'].filter(v=>!v||v===puesta||porCasilla[v]).forEach(v=>{const b=document.createElement('button'),t=document.createElement('span'),n=document.createElement('small'),c=v?porCasilla[v]||0:Object.values(porCasilla).reduce((x,y)=>x+y,0);
+b.type='button';t.textContent=v?largo(v):'Todas';n.textContent=c+(c===1?' lote':' lotes');b.setAttribute('aria-pressed',v===puesta);b.append(t,n);
+b.onclick=()=>{$('f-variedad').value=v;$('variedades').open=false;pintarCasillas();buscar().catch(e=>aviso(e.message))};box.append(b)})}
 const filtrosPuestos=()=>Object.fromEntries(FILTROS.map(k=>[k,$('f-'+k).value]).filter(([,v])=>v));
 async function cargarOpciones(){const j=await api('opciones').catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;const r={conteo:{}};FILTROS.forEach(k=>r[k]=[...new Set(lotesLocales().map(l=>l.datos[k]).filter(Boolean))].sort());lotesLocales().forEach(l=>{const c=casillaDe(l.datos);r.conteo[c]=(r.conteo[c]||0)+1});return r});porCasilla=j.conteo||{};j.variedad=[...VARIEDADES,'OTRAS'];FILTROS.forEach(k=>{const s=$('f-'+k),antes=s.value;s.textContent='';s.add(new Option(k==='proceso'?'Todos':'Todas',''));
 (j[k]||[]).forEach(v=>s.add(new Option(v,v)));s.value=antes;if(s.selectedIndex<0)s.value=''});pintarCasillas()}
 FILTROS.forEach(k=>{$('f-'+k).add(new Option('Cargando…',''));$('f-'+k).onchange=()=>buscar().catch(e=>aviso(e.message))});
 $('sinfiltro').onclick=()=>{FILTROS.forEach(k=>$('f-'+k).value='');$('q').value='';pintarCasillas();buscar().catch(e=>aviso(e.message))};
-// Los lotes se ven en casillas por variedad; cada casilla carga los suyos al abrirla.
-const abiertos=new Set(),cargados={};
-function pedirLotes(q,filtros,desde,grupos){return api('buscar',{q,filtros,desde,grupos}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;
-const cuenta={},base=lotesLocales().map(l=>{if(!filtros.finca||!l.n)return l;const k=l.anio+'|'+llano(l.datos.finca);return{...l,nf:cuenta[k]=(cuenta[k]||0)+1}});
-const todos=base.filter(l=>(!q||coincide(l,q))&&Object.entries(filtros).every(([k,v])=>llano(k==='variedad'?casillaDe(l.datos):l.datos[k])===llano(v)));
-if(grupos){const g={};todos.forEach(l=>{const v=casillaDe(l.datos);g[v]=(g[v]||0)+1});return{grupos:g,total:todos.length,sinRed:true}}
-return{lotes:todos.slice(desde,desde+30),hayMas:todos.length>desde+30,sinRed:true}})}
-async function lotesDe(v,q,filtros,cuantos){let lotes=[],hayMas=true;while(hayMas&&lotes.length<cuantos){const j=await pedirLotes(q,{...filtros,variedad:v},lotes.length);lotes=lotes.concat(j.lotes);hayMas=j.hayMas}return{lotes,hayMas}}
-function contarVistos(){vistos=Object.entries(cargados).filter(([v])=>abiertos.has(v)).flatMap(([,c])=>c.lotes);$('todos').hidden=!vistos.length}
-function pintarGrupo(caja,v,q,filtros){const c=cargados[v],cuerpo=caja.querySelector('.cuerpo');cuerpo.textContent='';if(!c){cuerpo.textContent='Cargando…';return}
-c.lotes.forEach(l=>cuerpo.append(fila(l)));if(c.hayMas){const b=document.createElement('button');b.type='button';b.className='alt ancho';b.textContent='Ver más';
-b.onclick=async()=>{b.disabled=true;try{cargados[v]=await lotesDe(v,q,filtros,c.lotes.length+30);pintarGrupo(caja,v,q,filtros);contarVistos()}catch(e){aviso(e.message);b.disabled=false}};cuerpo.append(b)}}
-async function buscar(){
+async function buscar(mas){
 const q=$('q').value.trim(),n=++turno;
-const filtros=filtrosPuestos(),filtrando=Object.keys(filtros).length>0,j=await pedirLotes(q,filtros,0,true);if(n!==turno)return;
-const lista=[...VARIEDADES,'OTRAS'].filter(v=>j.grupos[v]),datos={};
-if(q||filtros.variedad)lista.forEach(v=>abiertos.add(v));
-// Se cargan las casillas abiertas antes de repintar, para que la pantalla no salte.
-await Promise.all(lista.filter(v=>abiertos.has(v)).map(async v=>{datos[v]=await lotesDe(v,q,filtros,Math.max(30,cargados[v]?.lotes.length||0))}));if(n!==turno)return;
-Object.keys(cargados).forEach(v=>delete cargados[v]);Object.assign(cargados,datos);
+const filtros=filtrosPuestos(),filtrando=Object.keys(filtros).length>0;
+const j=await api('buscar',{q,filtros,desde:mas?vistos.length:0}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;
+const cuenta={},base=lotesLocales().map(l=>{if(!filtros.finca||!l.n)return l;const k=l.anio+'|'+llano(l.datos.finca);return{...l,nf:cuenta[k]=(cuenta[k]||0)+1}});
+const todos=base.filter(l=>(!q||coincide(l,q))&&Object.entries(filtros).every(([k,v])=>llano(k==='variedad'?casillaDe(l.datos):l.datos[k])===llano(v))),desde=mas?vistos.length:0;
+return{lotes:todos.slice(desde,desde+30),total:todos.length,hayMas:todos.length>desde+30,sinRed:true}});if(n!==turno)return;
 $('sinfiltro').hidden=!(filtrando||q);
 fincas=j.fincas||fincas;try{localStorage.setItem('fincas',JSON.stringify(fincas))}catch(e){}
-const box=$('lista');box.textContent='';
-lista.forEach(v=>{const g=document.createElement('details'),h=document.createElement('summary'),nombre=document.createElement('span'),num=document.createElement('small'),cuerpo=document.createElement('div');
-g.className='grupo';cuerpo.className='cuerpo';nombre.textContent=NOMBRE_LARGO[v]?v+' · '+NOMBRE_LARGO[v]:v;num.textContent=j.grupos[v]+(j.grupos[v]===1?' lote':' lotes');h.append(nombre,num);g.append(h,cuerpo);g.open=abiertos.has(v);box.append(g);pintarGrupo(g,v,q,filtros);
-g.ontoggle=async()=>{if(!g.open){abiertos.delete(v);contarVistos();return}abiertos.add(v);if(!cargados[v]){try{cargados[v]=await lotesDe(v,q,filtros,30);pintarGrupo(g,v,q,filtros)}catch(e){aviso(e.message)}}contarVistos()}});
-contarVistos();
-if(!lista.length)box.textContent=q||filtrando?'No se encontró ningún lote.':'Todavía no hay lotes. Toca “Nuevo lote”.';
-$('titulo').textContent=j.total+(j.total===1?' lote':' lotes');$('mas').hidden=true;
+$('todos').hidden=!j.lotes.length&&!mas;vistos=mas?vistos.concat(j.lotes):j.lotes;
+const box=$('lista');if(!mas)box.textContent='';j.lotes.forEach(l=>box.append(fila(l)));
+if(!vistos.length)box.textContent=q||filtrando?'No se encontró ningún lote.':'Todavía no hay lotes. Toca “Nuevo lote”.';
+$('titulo').textContent=filtrando?j.total+(j.total===1?' lote':' lotes'):q?'Resultados':'Lotes';$('mas').hidden=!j.hayMas;
 if(!j.sinRed){$('panel').hidden=j.rol!=='admin';$('entrar').hidden=j.rol==='admin'}}
 let espera;$('q').oninput=()=>{clearTimeout(espera);if($('q').value.trim().toLowerCase()==='#admin'){$('q').value='';abrirAdmin();return}espera=setTimeout(()=>buscar().catch(e=>aviso(e.message)),450)};
+$('mas').onclick=()=>buscar(true).catch(e=>aviso(e.message));
 $('excel').onclick=async()=>{try{const ids=enOrden().map(l=>l.id),j=await api('lotes',{ids}).catch(e=>{if(e.message!==SINRED)throw e;return{lotes:enOrden()}});// Si todos los elegidos son de una finca filtrada, el Excel usa la misma numeración que se ve.
 const e=enOrden();if(e.every(l=>l.nf&&l.datos.finca===e[0].datos.finca)){const m=new Map(e.map(l=>[l.id,l.nf]));j.lotes=j.lotes.map(l=>({...l,n:m.get(l.id)}))}
 bajarExcel(j.lotes,'lotes-garrido-'+hoy()+'.xlsx');api('exportar',{ids,tipo:'Excel'}).catch(()=>{})}catch(e){aviso(e.message)}};
@@ -763,7 +743,7 @@ if(t!==version&&!sucio()&&!elegidos.size&&!document.querySelector('dialog[open]'
 revisarVersion();setInterval(()=>{if(!document.hidden)revisarVersion()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)revisarVersion()});
 // La lista se refresca sola, para ver lo que guardan los demás sin cerrar la app.
-const refrescar=()=>{if(!document.hidden&&!$('v-buscar').hidden&&Object.values(cargados).every(x=>x.lotes.length<=30)&&document.activeElement!==$('q')&&!Object.keys(filtrosPuestos()).length&&document.activeElement.tagName!=='SELECT')buscar().catch(()=>{})};
+const refrescar=()=>{if(!document.hidden&&!$('v-buscar').hidden&&vistos.length<=30&&document.activeElement!==$('q')&&!Object.keys(filtrosPuestos()).length&&document.activeElement.tagName!=='SELECT')buscar().catch(()=>{})};
 setInterval(refrescar,30000);document.addEventListener('visibilitychange',refrescar);
 window.addEventListener('beforeunload',e=>{if(sucio())e.preventDefault()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
