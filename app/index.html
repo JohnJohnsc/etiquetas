@@ -554,7 +554,7 @@ fincas=j.fincas||fincas;try{localStorage.setItem('fincas',JSON.stringify(fincas)
 const elegido=!!(q||filtrando);const hayLotes=j.lotes.length>0;if(!elegido)j.lotes=[];
 $('todos').hidden=!j.lotes.length&&!mas;vistos=mas?vistos.concat(j.lotes):j.lotes;
 const box=$('lista');if(!mas)box.textContent='';j.lotes.forEach(l=>box.append(fila(l)));
-if(!vistos.length)box.textContent=elegido?'No se encontró ningún lote.':!hayLotes?'Todavía no hay lotes. Toca “Nuevo lote”.':'Toca un cuadro de variedad para ver sus lotes.';
+if(!vistos.length)box.textContent=elegido?'No se encontró ningún lote.':!hayLotes?'Todavía no hay lotes. Toca “Nuevo lote”.':'';
 $('titulo').textContent=filtrando?j.total+(j.total===1?' lote':' lotes'):q?'Resultados':'Lotes';$('mas').hidden=!elegido||!j.hayMas;
 if(!j.sinRed){$('panel').hidden=j.rol!=='admin';$('entrar').hidden=j.rol==='admin'}}
 let espera;$('q').oninput=()=>{clearTimeout(espera);if($('q').value.trim().toLowerCase()==='#admin'){$('q').value='';abrirAdmin();return}espera=setTimeout(()=>buscar().catch(e=>aviso(e.message)),450)};
