@@ -65,6 +65,7 @@ nav button{white-space:nowrap;font-size:.92rem;padding:13px 4px}
 dialog{border:1px solid #000;border-radius:18px;padding:18px;width:min(88vw,340px);background:var(--carta);text-align:center}
 dialog::backdrop{background:rgba(0,0,0,.55)}
 dialog button{margin-top:8px}
+#dias{margin:0;font-weight:700;text-align:center}
 </style>
 </head>
 <body>
@@ -139,7 +140,7 @@ dialog button{margin-top:8px}
 <script src="jspdf.js"></script>
 <script>
 const $=i=>document.getElementById(i);
-const F=[['pp','PP'],['pg','PG'],['nombre','Nombre',1],['finca','Finca',1],['variedad','Variedad',1],['proceso','Proceso'],['ingreso','Fecha ingreso'],['cata','N° de cata'],['tipo','Bellota o pergamino'],['muestra','Muestra perg./bellota (g)'],['pilado','Peso pilado (g)'],['hum1','Humedad N°1 (%)'],['temp1','Temperatura N°1 (°C)'],['malla','Rechazo malla 20 (g)'],['mano','Rechazo de mano (g)'],['densi','Densimétrica (g)'],['base','Base'],['hum2','Humedad N°2 (%)'],['temp2','Temperatura N°2 (°C)'],['aw','Actividad del agua'],['gl','Densidad medida (g/L)'],['kghl','Densidad (KG/HL)'],['oro','Peso en oro (g)'],['secado','Inicio de secado'],['brix','Brix'],['lote','Peso del lote perg./bellota (lb)'],['fir','F.I.R.'],['preparado','Preparado por'],['silo','Silo'],['tueste','Fecha de tueste',1]];
+const F=[['pp','PP'],['pg','PG'],['nombre','Nombre',1],['finca','Finca',1],['variedad','Variedad',1],['proceso','Proceso'],['ingreso','Fecha ingreso'],['cata','N° de cata'],['tipo','Bellota o pergamino'],['muestra','Muestra perg./bellota (g)'],['pilado','Peso pilado (g)'],['hum1','Humedad N°1 (%)'],['temp1','Temperatura N°1 (°C)'],['malla','Rechazo malla 20 (g)'],['mano','Rechazo de mano (g)'],['densi','Densimétrica (g)'],['base','Base'],['hum2','Humedad N°2 (%)'],['temp2','Temperatura N°2 (°C)'],['aw','Actividad del agua'],['gl','Densidad medida (g/L)'],['kghl','Densidad (KG/HL)'],['oro','Peso en oro (g)'],['secado','Inicio de secado'],['brix','Brix'],['lote','Peso del lote perg./bellota (lb)'],['fir','Inicio de reposo (F.I.R.)'],['preparado','Preparado por'],['silo','Silo'],['tueste','Fecha de tueste',1]];
 const nums=['muestra','pilado','hum1','temp1','malla','mano','densi','hum2','temp2','aw','oro','lote'];
 
 const lleno=t=>Object.entries(t).some(([k,v])=>!k.startsWith('_')&&!['tipo','tueste'].includes(k)&&v);
@@ -181,13 +182,23 @@ d.addImage(LOGO,'PNG',ox+83,oy+49,13,8.8,'logo','FAST');d.setFont('helvetica','b
 
 $('logo').src=LOGO;
 
+// --- días de secado: del inicio de secado al inicio de reposo (F.I.R.) ---
+// Acepta la fecha del calendario (aaaa-mm-dd) y las escritas antes a mano (dd-mm-aa, dd.mm.aaaa, dd/mm/aa).
+const fechaISO=v=>{v=String(v||'').trim();let m=v.match(/^(\d{4})-(\d\d?)-(\d\d?)$/),a,me,d;
+if(m)[,a,me,d]=m;else{m=v.match(/^(\d\d?)[-./](\d\d?)[-./](\d\d|\d{4})$/);if(!m)return'';[,d,me,a]=m;if(a.length===2)a='20'+a}
+const x=new Date(Date.UTC(+a,me-1,+d));return x.getUTCMonth()===me-1&&x.getUTCDate()===+d?x.toISOString().slice(0,10):''};
+const diaMes=v=>{const i=fechaISO(v);return i?i.split('-').reverse().join('-'):v||''};
+const diasEntre=t=>{const a=fechaISO(t.secado),b=fechaISO(t.fir);return a&&b?Math.round((Date.parse(b)-Date.parse(a))/864e5):null};
+const diasSecado=t=>{const n=diasEntre(t);return n===null||n<0?'':n+(n===1?' día':' días')};
+
 // --- formulario ---
 const I={};
-const GRUPOS=[['Datos del lote',['pp','pg','nombre','finca','variedad','proceso','ingreso','cata','tipo','lote']],['Muestra y pesos',['muestra','pilado','malla','mano','densi','base','oro']],['Laboratorio',['hum1','temp1','hum2','temp2','aw','gl','kghl']],['Secado y otros',['secado','brix','fir','preparado','silo','tueste']]];
+const GRUPOS=[['Datos del lote',['pp','pg','nombre','finca','variedad','proceso','ingreso','cata','tipo','lote']],['Muestra y pesos',['muestra','pilado','malla','mano','densi','base','oro']],['Laboratorio',['hum1','temp1','hum2','temp2','aw','gl','kghl']],['Secado y otros',['secado','fir','brix','preparado','silo','tueste']]];
 GRUPOS.forEach(([titulo,claves])=>{const h=document.createElement('h2');h.textContent=titulo;const c=document.createElement('div');c.className='carta g';$('form').append(h,c);
 claves.forEach(k=>{const[,t,full]=F.find(x=>x[0]===k);const l=document.createElement('label'),n=document.createElement(k==='tipo'?'select':'input');l.textContent=t;if(full)l.className='full';
 if(k==='tipo'){n.add(new Option('Pergamino'));n.add(new Option('Bellota'))}else if(nums.includes(k))n.inputMode='decimal';if(k==='tueste')n.type='date';if(k==='kghl')n.readOnly=true;if(k==='cata'){n.readOnly=true;n.placeholder='Automático'}
 l.append(n);c.append(l);I[k]=n;
+if(k==='fir'){const p=document.createElement('p');p.id='dias';p.className='full';c.append(p)}
 n.oninput=n.onchange=()=>{actual[k]=n.value;if(k==='nombre')ponerFinca();if(k==='gl'){const g=num(n.value);I.kghl.value=actual.kghl=isNaN(g)?'':String(+(g/10).toFixed(2))}calc()}})});
 $('fechat').append(I.tueste.parentNode);
 function calc(){
@@ -195,6 +206,7 @@ const t=actual,m=num(t.muestra),v=num(t.pilado),lot=num(t.lote),rej=['malla','ma
 let o=num(t.oro);const est=isNaN(o)&&!isNaN(v);if(est)o=v-rej[0]-rej[1]-rej[2];
 $('big').textContent='—';$('tab').textContent='';$('warn').textContent='';
 I.tueste.value=t.tueste||hoy();preview(t);
+const nd=diasEntre(t);$('dias').textContent=nd===null?'Días de secado: pon las dos fechas':nd<0?'Revisa las fechas: el reposo está antes del secado':'Días de secado: '+diasSecado(t);
 if(!(m>0)||isNaN(v))return;
 if(v>m||o>v||o<0){$('warn').textContent='Revisa los pesos: el pilado no puede pasar la muestra, ni el oro el pilado.';return}
 const rows=[['Verde total (pilado)',v],['Cascarilla',m-v],['Rechazo malla 20',rej[0]],['Rechazo de mano',rej[1]],['Densimétrica',rej[2]]];
@@ -226,7 +238,8 @@ const a=document.createElement('div');a.className='acciones';a.style.marginTop='
 c.append(t,a);c.hidden=false}
 function abrir(l){if(sucio()&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
 actual=l?{...l.datos,_id:l.id,_n:l.n}:{};original=l?{...l.datos}:{};
-campos.forEach(k=>I[k].value=actual[k]||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Editando lote N° '+dos(l.n):'';$('guardar').textContent=l?'Guardar cambios':'Guardar lote';$('cancelar').hidden=!l;$('cual').hidden=!l;$('borrar').hidden=!l;conteo(l);calc();fincaPuesta='';$('ultimo').hidden=true;ver('lote')}
+['secado','fir'].forEach(k=>{I[k].type=!actual[k]||fechaISO(actual[k])?'date':'text'}); // una fecha que no se entiende se deja como texto
+campos.forEach(k=>I[k].value=(k==='secado'||k==='fir'?fechaISO(actual[k])||actual[k]:actual[k])||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Editando lote N° '+dos(l.n):'';$('guardar').textContent=l?'Guardar cambios':'Guardar lote';$('cancelar').hidden=!l;$('cual').hidden=!l;$('borrar').hidden=!l;conteo(l);calc();fincaPuesta='';$('ultimo').hidden=true;ver('lote')}
 async function guardar(){
 if(!lleno(actual)){aviso('Llena los datos del lote.');return false}
 if(actual._id&&!pendiente().length)return true;
@@ -260,7 +273,7 @@ g.onclose=()=>{if(g.returnValue==='carta')analisisCarta(lotes);if(g.returnValue=
 // Etiqueta de 7 cm de ancho × 8 cm de alto, 9 por hoja carta, a tamaño real.
 function analisisMini(lotes,llena){const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),W=70,H=llena?89:80,alto=H/80,g2=llena?1.15:1,x0=(215.9-3*W)/2,y0=(279.4-3*H)/2;
 const txt=(v,px,py,tam,negrita,gris,op,max)=>{d.setFont('helvetica',negrita?'bold':'normal');let z=tam*g2;d.setFontSize(z);d.setTextColor(gris);const s=String(v);while(max&&z>3.5&&d.getTextWidth(s)>max)d.setFontSize(z-=.25);d.text(s,px,py,op);d.setTextColor(0)};
-const CAMPOS=[['pp','PP'],['pg','PG'],['variedad','Variedad'],['proceso','Proceso'],['ingreso','Ingreso'],['cata','N° de cata'],['tipo','Tipo'],['lote','Peso lote (lb)'],['muestra','Muestra (g)'],['pilado','Pilado (g)'],['malla','Malla 20 (g)'],['mano','De mano (g)'],['densi','Densimétrica (g)'],['base','Base'],['oro','En oro (g)'],['brix','Brix'],['hum1','Humedad 1'],['temp1','Temp. 1 (°C)'],['hum2','Humedad 2'],['temp2','Temp. 2 (°C)'],['aw','Act. del agua'],['gl','Densidad (g/L)'],['kghl','KG/HL'],['secado','Inicio secado'],['fir','F.I.R.'],['preparado','Preparado por'],['silo','Silo'],['tueste','Fecha tueste']];
+const CAMPOS=[['pp','PP'],['pg','PG'],['variedad','Variedad'],['proceso','Proceso'],['ingreso','Ingreso'],['cata','N° de cata'],['tipo','Tipo'],['lote','Peso lote (lb)'],['muestra','Muestra (g)'],['pilado','Pilado (g)'],['malla','Malla 20 (g)'],['mano','De mano (g)'],['densi','Densimétrica (g)'],['base','Base'],['oro','En oro (g)'],['brix','Brix'],['hum1','Humedad 1'],['temp1','Temp. 1 (°C)'],['hum2','Humedad 2'],['temp2','Temp. 2 (°C)'],['aw','Act. del agua'],['gl','Densidad (g/L)'],['kghl','KG/HL'],['secado','Inicio secado'],['fir','Inicio reposo'],['dias','Días de secado'],['preparado','Preparado por'],['silo','Silo'],['tueste','Fecha tueste']];
 lotes.forEach((l,i)=>{if(i&&i%9===0)d.addPage('letter');const t=l.datos,x=x0+(i%3)*W,y=y0+Math.floor(i%9/3)*H;
 d.setDrawColor(0);d.setLineWidth(.2);d.rect(x,y,W,H);
 d.addImage(LOGO,'PNG',x+2,y+1.5*alto,15*alto,10.2*alto,'logo','FAST');
@@ -269,8 +282,8 @@ d.setLineWidth(.35);d.circle(x+63,y+6.5*alto,4,'S');txt(letra(i),x+63,y+8.3*alto
 d.line(x+2,y+12.5*alto,x+W-2,y+12.5*alto);
 txt(t.nombre||t.variedad||'Sin nombre',x+W/2,y+16.6*alto,10,true,0,{align:'center'},W-5);
 txt((t.finca||'').toUpperCase(),x+W/2,y+19.8*alto,5.5,false,80,{align:'center'},W-5);
-CAMPOS.forEach(([k,et],j)=>{const cx=x+2+(j%2)*34,cy=y+23.6*alto+Math.floor(j/2)*3.3*alto;
-const v=k==='hum1'||k==='hum2'?pct(t[k]):k==='tueste'?(t.tueste?fecha(t):''):k==='tipo'?t.tipo||'Pergamino':t[k]||'';
+CAMPOS.forEach(([k,et],j)=>{const cx=x+2+(j%2)*34,cy=y+23.6*alto+Math.floor(j/2)*3.1*alto;
+const v=k==='dias'?diasSecado(t):k==='secado'||k==='fir'?diaMes(t[k]):k==='hum1'||k==='hum2'?pct(t[k]):k==='tueste'?(t.tueste?fecha(t):''):k==='tipo'?t.tipo||'Pergamino':t[k]||'';
 d.setFont('helvetica','normal');d.setFontSize(5.2*g2);const ancho=d.getTextWidth(et);txt(et,cx,cy,5.2,false,80);
 txt(v||'—',cx+32,cy,6.5,true,v?0:170,{align:'right'},30.5-ancho);
 d.setDrawColor(210);d.setLineWidth(.08);d.line(cx,cy+.8,cx+32,cy+.8)});
@@ -291,10 +304,10 @@ letraT('ANÁLISIS DE',x+60,y+10.5,10,true,0,{align:'center'});letraT('LABORATORI
 d.setLineWidth(.5);d.circle(x+90,y+12,6,'S');d.line(x+3,y+24,x+W-3,y+24);d.setLineWidth(.2);letraT(letra(i),x+90,y+14.8,letra(i).length>1?12:16,true,0,{align:'center'});
 letraT(t.nombre||t.variedad||'Sin nombre',x+W/2,y+31,14,true,0,{align:'center'},W-8);
 letraT([t.finca,t.variedad].filter(Boolean).join('  ·  ').toUpperCase(),x+W/2,y+35.5,7.5,false,90,{align:'center'},W-8);
-const nombres=Object.fromEntries(F.map(f=>[f[0],f[1]]));
-const valor=k=>k==='hum1'||k==='hum2'?pct(t[k]):k==='tueste'?(t.tueste?fecha(t):''):k==='tipo'?t.tipo||'Pergamino':t[k]||'';
+const nombres={...Object.fromEntries(F.map(f=>[f[0],f[1]])),dias:'Días de secado',fir:'Inicio reposo (F.I.R.)'};
+const valor=k=>k==='dias'?diasSecado(t):k==='secado'||k==='fir'?diaMes(t[k]):k==='hum1'||k==='hum2'?pct(t[k]):k==='tueste'?(t.tueste?fecha(t):''):k==='tipo'?t.tipo||'Pergamino':t[k]||'';
 let yy=y+38;
-[['DATOS DEL LOTE',['pp','pg','variedad','proceso','ingreso','cata','tipo','lote']],['MUESTRA Y PESOS',['muestra','pilado','malla','mano','densi','base','oro']],['LABORATORIO',['hum1','temp1','hum2','temp2','aw','brix','gl','kghl']],['SECADO Y OTROS',['secado','fir','preparado','silo','tueste']]].forEach(([titulo,claves])=>{
+[['DATOS DEL LOTE',['pp','pg','variedad','proceso','ingreso','cata','tipo','lote']],['MUESTRA Y PESOS',['muestra','pilado','malla','mano','densi','base','oro']],['LABORATORIO',['hum1','temp1','hum2','temp2','aw','brix','gl','kghl']],['SECADO Y OTROS',['secado','fir','dias','preparado','silo','tueste']]].forEach(([titulo,claves])=>{
 d.setFillColor(242);d.roundedRect(x+3,yy,W-6,4.2,1,1,'F');letraT(titulo,x+W/2,yy+3,7,true,0,{align:'center'});yy+=7.4;
 claves.forEach((k,j)=>{const cx=x+3+(j%2)*48,cy=yy+Math.floor(j/2)*4,v=valor(k);
 const et=(nombres[k]||k).replace(', automática','').replace('perg./bellota ','').replace('Bellota o pergamino','Tipo');
