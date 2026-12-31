@@ -48,7 +48,7 @@ const mediana = l => {
 const anioDe = t => new Date(t - 5 * 3600e3).getUTCFullYear();
 const VARIEDADES = ["EV", "EB", "SL-28", "PACAMARA", "CATUAI", "CRIOLLO", "RUMESUDAN", "MOKKA", "MOKKITA", "GEISHA"];
 // La casilla de cada lote sale de su variedad; si está vacía, se busca en el nombre.
-const REGLAS = [["MOKKITA", /\bmo(k|c|kk|cc)ita/], ["MOKKA", /\bmo(k|c|kk|cc|ch)a\b/], ["GEISHA", /\bge[i]?sha/], ["PACAMARA", /pacamara/], ["CATUAI", /catuai/], ["CRIOLLO", /criollo/], ["RUMESUDAN", /rume ?sudan/], ["SL-28", /\bsl ?28/], ["EV", /\bev\b|green ?(tip|type)/], ["EB", /\beb\b|brown ?(tip|type)/]];
+const REGLAS = [["MOKKITA", /\bmo(k|c|kk|cc)ita/], ["MOKKA", /\bmo(k|c|kk|cc|ch)a\b/], ["GEISHA", /\bge[i]?sha/], ["PACAMARA", /pacamara/], ["CATUAI", /catuai/], ["CRIOLLO", /criollo/], ["RUMESUDAN", /r[uo]me ?sudan/], ["SL-28", /\bsl ?28/], ["EV", /\bev\b|green ?(tip|type)/], ["EB", /\beb\b|brown ?(tip|type)/]];
 const casillaDe = d => {
   const t = String(d.variedad || d.nombre || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ");
   return REGLAS.find(([, r]) => r.test(t))?.[0] || "OTRAS";
@@ -166,7 +166,7 @@ export class Almacen extends DurableObject {
       const desde = Math.max(0, Math.floor(Number(p.desde) || 0));
       // Con filtros de finca, variedad o proceso se revisan los lotes uno por uno.
       const filtros = ["finca", "variedad", "proceso"].map(k => [k, limpio(p.filtros?.[k] || "").trim()]).filter(([, v]) => v);
-      if (filtros.length) {
+      if (filtros.length || p.grupos) {
         // Al filtrar por finca, cada finca se cuenta desde 01 en cada año.
         const porFinca = filtros.some(([k]) => k === "finca"), cuenta = {};
         const todos = this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY anio DESC, num").filter(f => {
@@ -176,6 +176,11 @@ export class Almacen extends DurableObject {
           const texto = limpio([f.num, d.pp, d.pg, d.nombre, d.finca, d.variedad, d.proceso].filter(Boolean).join(" ")).match(/[a-z0-9]+/g) || [];
           return filtros.every(([k, v]) => limpio(k === "variedad" ? casillaDe(d) : d[k] || "").trim() === v) && palabras.every(x => texto.some(t => t.startsWith(x)));
         });
+        if (p.grupos) {
+          const grupos = {};
+          for (const f of todos) { const d = JSON.parse(f.datos), v = casillaDe(d); grupos[v] = (grupos[v] || 0) + 1; }
+          return json({ rol, fincas: this.fincas(), total: todos.length, grupos });
+        }
         return json({ rol, fincas: this.fincas(), total: todos.length, lotes: todos.slice(desde, desde + POR_PAGINA).map(f => ({ ...this.salida(f), nf: f.nf })), hayMas: todos.length > desde + POR_PAGINA });
       }
       const filas = palabras.length
