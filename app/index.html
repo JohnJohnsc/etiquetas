@@ -406,7 +406,7 @@ ATRIB.forEach(([k,e],i)=>{const p=punto(i,R+4),c=Math.cos(-Math.PI/2+i*2*Math.PI
 texto('NOTAS DE CATA',X,247,7.5,{n:true,esp:1.2});raya(X,249,X+W,249,.3);
 const notas=x?grupo.filter(p=>p.comentario).map(p=>(p.catador||'Catador')+': '+p.comentario).concat(x.nota?[x.nota]:[]):[];
 if(x){d.setFont('times','italic');d.setFontSize(10);notas.flatMap(v=>d.splitTextToSize(v,W)).slice(0,3).forEach((l,i)=>d.text(l,X,254+i*4.4))}else for(let i=0;i<2;i++)raya(X,256+i*6,X+W,256+i*6,0,190);
-texto(x?'GARRIDO SPECIALTY COFFEE  ·  PANAMÁ':'Atributos 6 a 10 (pasos de 0.25) · Uniformidad, limpieza y dulzor: 2 pts por taza · Defecto leve -2, rechazo -4',M,268,x?7:6.5,{al:'c',esp:x?1.2:0,gris:100,max:W})}});
+texto('GARRIDO SPECIALTY COFFEE  ·  PANAMÁ',M,268,7,{al:'c',esp:1.2,gris:100,max:W})}});
 bajar(d,x0Nombre(items))}
 const x0Nombre=items=>!items[0]?'plantilla-de-cata-garrido.pdf':items.length>1?'catas-garrido-'+hoy()+'.pdf':'cata-'+(items[0].lote.datos.pp||items[0].lote.n)+'.pdf';
 function analisisMini(lotes,llena){const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),W=70,H=llena?89:80,alto=H/80,g2=llena?1.15:1,x0=(215.9-3*W)/2,y0=(279.4-3*H)/2;
