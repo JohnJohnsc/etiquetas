@@ -97,24 +97,10 @@ export class Almacen extends DurableObject {
         this.sql.exec("INSERT INTO ajustes (k) VALUES ('indice-fincas-mv')");
       });
     }
-    // Desde cuándo tiene impresa su etiqueta de cata; lo ya impreso se toma del registro.
-    if (!this.filas("PRAGMA table_info(lotes)").some(c => c.name === "etiquetado")) this.ctx.storage.transactionSync(() => {
-      this.sql.exec("ALTER TABLE lotes ADD COLUMN etiquetado INTEGER");
-      const impresos = new Map();
-      for (const e of this.filas("SELECT t, lote FROM registro WHERE accion IN ('exportó una etiqueta', 'exportó etiquetas de cata') ORDER BY t DESC"))
-        for (const nombre of String(e.lote).split(", ")) impresos.set(nombre, e.t);
-      for (const f of this.filas("SELECT n, datos, creado FROM lotes")) {
-        const t = impresos.get(nombreDe(JSON.parse(f.datos)));
-        if (t && t >= (f.creado || 0)) this.sql.exec("UPDATE lotes SET etiquetado = ? WHERE n = ?", t, f.n);
-      }
-    });
-    // Una sola vez: los lotes del 31-12-2026 vuelven a "Por catar", porque la marca tomada del registro los dejó fuera.
-    if (!this.filas("SELECT k FROM ajustes WHERE k = 'porcatar-31-12'").length) this.ctx.storage.transactionSync(() => {
-      const hoy = this.sql.exec("UPDATE lotes SET etiquetado = NULL WHERE creado >= 1798693200000 AND creado < 1798779600000 AND etiquetado IS NOT NULL").rowsWritten;
-      this.sql.exec("INSERT INTO ajustes (k) VALUES ('porcatar-31-12')");
-      if (hoy) this.anotar("Sistema", "devolvió a Por catar", "los lotes añadidos el 31-12-2026");
-    });
-    this.sql.exec("CREATE INDEX IF NOT EXISTS por_catar ON lotes (creado DESC) WHERE borrado IS NULL AND etiquetado IS NULL");
+    // Los lotes siguen en "Por catar" hasta que alguien los quita a mano.
+    if (!this.filas("PRAGMA table_info(lotes)").some(c => c.name === "fuera")) this.sql.exec("ALTER TABLE lotes ADD COLUMN fuera INTEGER");
+    this.sql.exec("DROP INDEX IF EXISTS por_catar");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS lista_por_catar ON lotes (creado DESC) WHERE borrado IS NULL AND fuera IS NULL");
   }
   // Recupera, una sola vez, los lotes que quedaron escritos encima de otro (les cambiaron el PP).
   recuperar() {
@@ -163,7 +149,7 @@ export class Almacen extends DurableObject {
     const total = c.total + 1;
     datos.cata = String(total).padStart(2, "0");
     if (!datos.finca) { const finca = this.fincaDe(datos.nombre); if (finca) datos.finca = finca; }
-    return { puntaje: this.puntaje(f.id), id: f.id, n: f.num || f.n, anio: f.anio || anioDe(f.creado || f.editado), editado: f.editado, catas: total, ultima: c.ultima || f.creado, creado: f.creado, etiquetado: f.etiquetado || 0, datos };
+    return { puntaje: this.puntaje(f.id), id: f.id, n: f.num || f.n, anio: f.anio || anioDe(f.creado || f.editado), editado: f.editado, catas: total, ultima: c.ultima || f.creado, creado: f.creado, fuera: f.fuera || 0, datos };
   }
   // Se guarda cada planilla; el puntaje del lote es la mediana de todas.
   planillas(id) { return this.filas("SELECT i, cata, ficha FROM planillas WHERE lote = ? ORDER BY i LIMIT 500", id).map(f => ({ p: f.i, cata: f.cata, ...JSON.parse(f.ficha) })); }
@@ -209,7 +195,7 @@ export class Almacen extends DurableObject {
 
     // Copia para trabajar sin internet: los últimos 2000 lotes con sus catas. Si nada cambió, no se vuelve a mandar.
     if (p.accion === "copia") {
-      const version = "e:" + (this.filas("SELECT max(i) AS v FROM registro")[0]?.v || 0);
+      const version = "f:" + (this.filas("SELECT max(i) AS v FROM registro")[0]?.v || 0);
       if (p.version === version) return json({ igual: true });
       const catas = new Map(), planillas = new Map();
       const meter = (m, k, v) => m.has(k) ? m.get(k).push(v) : m.set(k, [v]);
@@ -218,7 +204,7 @@ export class Almacen extends DurableObject {
       const lotes = this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY anio DESC, num DESC LIMIT 2000").map(f => {
         const d = JSON.parse(f.datos), cs = catas.get(f.id) || [], ps = planillas.get(f.id) || [];
         d.cata = "01"; d.finca ||= this.fincaDe(d.nombre) || "";
-        return { id: f.id, n: f.num || f.n, anio: f.anio, creado: f.creado || f.editado, etiquetado: f.etiquetado || 0, datos: d, catas: 1 + cs.length, puntaje: mediana(ps.map(q => q.puntaje)),
+        return { id: f.id, n: f.num || f.n, anio: f.anio, creado: f.creado || f.editado, fuera: f.fuera || 0, datos: d, catas: 1 + cs.length, puntaje: mediana(ps.map(q => q.puntaje)),
           lista: [{ i: 0, t: f.creado || f.editado, nota: "" }, ...cs].map(c => ({ i: c.i, t: c.t, cid: c.cid || "", nota: c.nota || "", planillas: ps.filter(q => q.cata === c.i) })) };
       });
       return json({ version, lotes, fincas: this.fincas() });
@@ -255,9 +241,18 @@ export class Almacen extends DurableObject {
       });
     }
 
-    // Lotes sin etiqueta de cata impresa.
+    if (p.accion === "quitarPorCatar") {
+      const ids = Array.isArray(p.ids) ? p.ids.slice(0, 200) : [], filas = ids.map(id => this.uno(id)).filter(Boolean), hay = new Set(filas.map(f => f.id));
+      if (filas.length) this.ctx.storage.transactionSync(() => {
+        for (const f of filas) this.sql.exec("UPDATE lotes SET fuera = ? WHERE id = ?", Date.now(), f.id);
+        this.anotar(quien, "quitó de Por catar", filas.map(f => nombreDe(JSON.parse(f.datos))).join(", "));
+      });
+      return json({ ok: true, faltan: ids.filter(id => !hay.has(id)) });
+    }
+
+    // Lotes por catar: todos los que no se han quitado a mano.
     if (p.accion === "porcatar") {
-      const desde = Math.max(0, Math.floor(Number(p.desde) || 0)), donde = "FROM lotes WHERE borrado IS NULL AND etiquetado IS NULL";
+      const desde = Math.max(0, Math.floor(Number(p.desde) || 0)), donde = "FROM lotes WHERE borrado IS NULL AND fuera IS NULL";
       const filas = this.filas("SELECT * " + donde + " ORDER BY creado DESC, n DESC LIMIT ? OFFSET ?", POR_PAGINA + 1, desde);
       return json({ total: this.filas("SELECT count(*) AS c " + donde)[0].c, lotes: filas.slice(0, POR_PAGINA).map(f => this.salida(f)), hayMas: filas.length > POR_PAGINA });
     }
@@ -445,11 +440,9 @@ export class Almacen extends DurableObject {
     }
 
     if (p.accion === "exportar") {
-      const ids = Array.isArray(p.ids) ? p.ids.slice(0, 200) : [], filas = ids.map(id => this.uno(id)).filter(Boolean);
-      const hay = new Set(filas.map(f => f.id));
-      if (/etiqueta/.test(String(p.tipo))) for (const f of filas) this.sql.exec("UPDATE lotes SET etiquetado = coalesce(etiquetado, ?) WHERE id = ?", Date.now(), f.id);
+      const filas = (Array.isArray(p.ids) ? p.ids.slice(0, 200) : []).map(id => this.uno(id)).filter(Boolean);
       if (filas.length) this.anotar(quien, "exportó " + String(p.tipo || "PDF").slice(0, 60), filas.map(f => nombreDe(JSON.parse(f.datos))).join(", "));
-      return json({ ok: true, faltan: ids.filter(id => !hay.has(id)) });
+      return json({ ok: true });
     }
 
     if (p.accion === "historial") {

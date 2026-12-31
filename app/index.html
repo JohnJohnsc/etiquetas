@@ -97,7 +97,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 .anadidos button{display:flex;flex-direction:column;justify-content:center;align-items:center;width:100%;margin:0;padding:10px 4px;background:#fff;color:#000;border:1px solid #000;border-radius:8px;font-size:.85rem;text-align:center;overflow-wrap:anywhere}
 .anadidos button small{font-size:.7rem;font-weight:400;margin-top:2px}
 .anadidos button[aria-pressed=true]{background:#000;color:#fff}
-#porcatar-imprimir:disabled{opacity:.4}
+#porcatar-imprimir:disabled,#porcatar-quitar:disabled{opacity:.4}
 @media(min-width:620px){.anadidos{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #anadidos-imprimir:disabled{opacity:.4}
 .tri{display:flex;margin-top:6px}.tri span{flex:1;font-size:.8rem}.tri b{display:block;font-size:1.2rem}
@@ -157,9 +157,10 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 
 <section id="v-porcatar" hidden>
 <h2 id="porcatar-total">Lotes por catar</h2>
-<div class="exportar dos" style="margin:0 0 10px">
+<div class="exportar tres" style="margin:0 0 10px">
 <button id="porcatar-todos" type="button" class="alt">Elegir todos<small id="porcatar-cuantos"></small></button>
 <button id="porcatar-imprimir" type="button" disabled>Imprimir etiqueta de cata<small>PDF</small></button>
+<button id="porcatar-quitar" type="button" class="rojo" disabled>Quitar de la lista<small>no borra el lote</small></button>
 </div>
 <div id="porcatar" class="anadidos" role="group" aria-label="Lotes por catar"></div>
 <button id="masporcatar" type="button" class="alt ancho" hidden>Ver más</button>
@@ -376,7 +377,7 @@ c.append(t,a);c.hidden=false}
 // Cuadros de lotes para elegir e imprimir su etiqueta de cata.
 function rejillaLotes(pre,vacio){const marcados=new Map();let lista=[];
 const marcar=()=>{[...$(pre).children].forEach(b=>b.setAttribute('aria-pressed',marcados.has(b.dataset.id)));const c=marcados.size;
-$(pre+'-cuantos').textContent=c+(c===1?' elegido':' elegidos');$(pre+'-imprimir').disabled=!c;$(pre+'-todos').firstChild.textContent=c&&lista.every(l=>marcados.has(l.id))?'Quitar selección':'Elegir todos'};
+$(pre+'-cuantos').textContent=c+(c===1?' elegido':' elegidos');$(pre+'-imprimir').disabled=!c;if($(pre+'-quitar'))$(pre+'-quitar').disabled=!c;$(pre+'-todos').firstChild.textContent=c&&lista.every(l=>marcados.has(l.id))?'Quitar selección':'Elegir todos'};
 $(pre+'-todos').onclick=()=>{if(marcados.size&&lista.every(l=>marcados.has(l.id)))marcados.clear();else lista.forEach(l=>marcados.set(l.id,l));marcar()};
 $(pre+'-imprimir').onclick=()=>etiquetas([...marcados.values()].sort((a,b)=>(a.creado||0)-(b.creado||0)));
 return{marcados,pintar(items,conFecha){lista=items;const ids=new Set(lista.map(l=>l.id));[...marcados.keys()].forEach(k=>{if(!ids.has(k))marcados.delete(k)});lista.forEach(l=>{if(marcados.has(l.id))marcados.set(l.id,l)});
@@ -392,23 +393,22 @@ async function pintarAnadidos(){const n=++turnoAnadidos,desdeHoy=new Date().setH
 while(hayMas&&lista.every(esDeHoy)){const j=await api('recientes',{desde:lista.length}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;lista=[];return{lotes:masNuevos(),hayMas:false}});if(n!==turnoAnadidos)return;lista=lista.concat(j.lotes);hayMas=j.hayMas}
 const deHoy=lista.filter(esDeHoy);$('anadidos-total').textContent='Lotes añadidos hoy: '+deHoy.length;hoyAnadidos.pintar(deHoy)}
 async function pintarPorCatar(){const n=++turnoPorCatar;let lista=[],total=0,hayMas=true;
-while(hayMas&&lista.length<topePorCatar){const j=await api('porcatar',{desde:lista.length}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;lista=[];const l=masNuevos().filter(x=>!x.etiquetado);return{lotes:l,total:l.length,hayMas:false}});if(n!==turnoPorCatar)return;lista=lista.concat(j.lotes);total=j.total;hayMas=j.hayMas}
-// Las impresas sin internet ya no salen, aunque todavía no se hayan anotado.
-const impresas=new Set(leerImpresas().flatMap(x=>x.ids)),quedan=lista.filter(l=>!impresas.has(l.id));total-=lista.length-quedan.length;
+while(hayMas&&lista.length<topePorCatar){const j=await api('porcatar',{desde:lista.length}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;lista=[];const l=masNuevos().filter(x=>!x.fuera);return{lotes:l,total:l.length,hayMas:false}});if(n!==turnoPorCatar)return;lista=lista.concat(j.lotes);total=j.total;hayMas=j.hayMas}
+// Lo quitado sin internet ya no sale, aunque todavía no se haya enviado.
+const quitados=new Set(leerQuitados().flatMap(x=>x.ids)),quedan=lista.filter(l=>!quitados.has(l.id));total-=lista.length-quedan.length;
 $('porcatar-total').textContent='Lotes por catar: '+total;$('masporcatar').hidden=!hayMas;pendientesCata.pintar(quedan,true)}
 $('masporcatar').onclick=()=>{topePorCatar+=30;pintarPorCatar().catch(e=>aviso(e.message))};
-// Lo impreso se anota en el servidor; sin internet queda en espera en el teléfono.
-const leerImpresas=()=>{try{return JSON.parse(localStorage.getItem('impresos'))||[]}catch(e){return[]}};
-const guardarImpresas=l=>{try{localStorage.setItem('impresos',JSON.stringify(l))}catch(e){}};
-let anotando=null;
-function enviarImpresas(){return anotando||(anotando=(async()=>{let enviado=false;const espera=[];
-while(leerImpresas().length){const x=leerImpresas()[0];let j;try{j=await api('exportar',x)}catch(e){if(e.message!==SINRED)aviso('PDF generado, pero no se anotó en el registro.');break}
-enviado=true;const cola=new Set(leerCola().map(y=>y.id)),faltan=(j.faltan||[]).filter(id=>cola.has(id));if(faltan.length)espera.push({ids:faltan,tipo:x.tipo});guardarImpresas(leerImpresas().slice(1))}
-if(espera.length)guardarImpresas(leerImpresas().concat(espera));
-if(enviado)await bajarCopia();
-if(enviado&&!$('v-porcatar').hidden)await pintarPorCatar()})().finally(()=>{anotando=null}))}
-function anotarImpresas(ids,tipo){const l=leerImpresas();for(let i=0;i<ids.length;i+=200)l.push({ids:ids.slice(i,i+200),tipo});guardarImpresas(l);
-if(!$('v-porcatar').hidden)pintarPorCatar().catch(()=>{});enviarImpresas().catch(()=>{})}
+// En "Por catar" los lotes se quedan hasta quitarlos a mano; sin internet queda en espera en el teléfono.
+const leerQuitados=()=>{try{return JSON.parse(localStorage.getItem('quitados'))||[]}catch(e){return[]}};
+const guardarQuitados=l=>{try{localStorage.setItem('quitados',JSON.stringify(l))}catch(e){throw new Error('El teléfono no deja guardar.')}};
+let quitando=null;
+function enviarQuitados(){return quitando||(quitando=(async()=>{let enviado=false;const espera=[];
+while(leerQuitados().length){const x=leerQuitados()[0];let j;try{j=await api('quitarPorCatar',x)}catch(e){if(e.message!==SINRED)aviso(e.message);break}
+enviado=true;const cola=new Set(leerCola().map(y=>y.id)),faltan=(j.faltan||[]).filter(id=>cola.has(id));if(faltan.length)espera.push({ids:faltan});guardarQuitados(leerQuitados().slice(1))}
+if(espera.length)guardarQuitados(leerQuitados().concat(espera));
+if(enviado){await bajarCopia();if(!$('v-porcatar').hidden)await pintarPorCatar()}})().finally(()=>{quitando=null}))}
+$('porcatar-quitar').onclick=async()=>{const ids=[...pendientesCata.marcados.keys()],n=ids.length;if(!n||!confirm('¿Quitar '+n+(n===1?' lote':' lotes')+' de Por catar?\n\nEl lote no se borra: sigue en Lotes e Historial.'))return;
+try{const l=leerQuitados();for(let i=0;i<n;i+=200)l.push({ids:ids.slice(i,i+200)});guardarQuitados(l);pendientesCata.marcados.clear();await pintarPorCatar();await enviarQuitados()}catch(e){aviso(e.message)}};
 function abrir(l){if(sucio()&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
 actual=l?{...l.datos,_id:l.id,_n:l.n,_a:l.anio,_f:l.nf}:{};original=l?{...l.datos}:{};
 pintarAnadidos().catch(e=>aviso(e.message));
@@ -444,7 +444,7 @@ const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),x0=(215.9-180)/2,y0=
 lotes.forEach((l,n)=>{if(n&&n%8===0)d.addPage('letter');const x=x0+(n%2)*90,y=y0+Math.floor(n%8/2)*60;
 dibujar(escalar(d,x+0.9,y),l.datos,0,0,letra(n));d.setDrawColor(190);d.setLineWidth(0.1);d.rect(x,y,90,60);d.setDrawColor(0)});
 bajar(d,lotes.length===1?'etiqueta-lote-'+lotes[0].n+'.pdf':'etiquetas-cata.pdf');
-anotarImpresas(lotes.map(l=>l.id).filter(Boolean),lotes.length===1?'una etiqueta':'etiquetas de cata')}
+api('exportar',{ids:lotes.map(l=>l.id),tipo:lotes.length===1?'una etiqueta':'etiquetas de cata'}).catch(()=>aviso('PDF generado, pero no se anotó en el registro.'))}
 // Al pedir un análisis se elige el tamaño.
 function laboratorio(lotes){if(!lotes.length)return;const g=$('tamano');g.returnValue='';
 g.onclose=()=>{if(g.returnValue==='carta')analisisCarta(lotes);if(g.returnValue==='mini')analisisMini(lotes);if(g.returnValue==='llena')analisisMini(lotes,true)};g.showModal()}
@@ -852,9 +852,9 @@ cargarOpciones().catch(()=>{});
 $('refrescar').onclick=async()=>{const b=$('refrescar');if(b.disabled)return;b.disabled=true;b.classList.add('girando');
 try{await api('opciones');await enviarCola();await enviarCatas();await sincronizarCrop();await bajarCopia();
 const r=await fetch('./',{cache:'no-store'});if(r.ok&&version!==null&&await r.text()!==version&&!sucio()&&!elegidos.size&&$('crop').hidden){location.reload();return}
-await cargarOpciones();await buscar();if(!$('v-lote').hidden)await pintarAnadidos();await enviarImpresas();if(!$('v-porcatar').hidden)await pintarPorCatar();if(!$('v-catas').hidden)await verCatas();if(!$('v-dia').hidden)await verDias();if(!$('v-admin').hidden&&clave)await registro();
+await cargarOpciones();await buscar();if(!$('v-lote').hidden)await pintarAnadidos();await enviarQuitados();if(!$('v-porcatar').hidden)await pintarPorCatar();if(!$('v-catas').hidden)await verCatas();if(!$('v-dia').hidden)await verDias();if(!$('v-admin').hidden&&clave)await registro();
 aviso('Actualizado.')}catch(e){aviso(e.message)}b.disabled=false;b.classList.remove('girando')};
-pintarCola();pintarEspera();const sincronizar=()=>enviarCola().then(enviarImpresas).then(enviarCatas).then(sincronizarCrop).then(bajarCopia);sincronizar();window.addEventListener('online',sincronizar);setInterval(sincronizar,30000);
+pintarCola();pintarEspera();const sincronizar=()=>enviarCola().then(enviarQuitados).then(enviarCatas).then(sincronizarCrop).then(bajarCopia);sincronizar();window.addEventListener('online',sincronizar);setInterval(sincronizar,30000);
 buscar().catch(e=>{if(clave&&e.message!==SINRED){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
 </script>
 </body>
