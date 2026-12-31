@@ -238,7 +238,6 @@ GRUPOS.forEach(([titulo,claves])=>{const h=document.createElement('h2');h.textCo
 claves.forEach(k=>{const[,t,full]=F.find(x=>x[0]===k);const l=document.createElement('label'),n=document.createElement(k==='tipo'?'select':'input');l.textContent=t;if(full)l.className='full';
 if(k==='tipo'){n.add(new Option('Pergamino'));n.add(new Option('Bellota'))}else if(nums.includes(k))n.inputMode='decimal';if(k==='tueste')n.type='date';if(k==='kghl')n.readOnly=true;if(k==='cata'){n.readOnly=true;n.placeholder='Automático'}
 l.append(n);c.append(l);I[k]=n;
-if(k==='variedad'){l.className='full';const v=document.createElement('div');v.id='casillas-lote';v.className='casillas full';c.append(v)}
 if(k==='fir'){const p=document.createElement('p');p.id='dias';p.className='full';c.append(p)}
 n.oninput=n.onchange=()=>{actual[k]=n.value;if(k==='nombre')ponerFinca();if(k==='gl'){const g=num(n.value);I.kghl.value=actual.kghl=isNaN(g)?'':String(+(g/10).toFixed(2))}calc()}})});
 $('fechat').append(I.tueste.parentNode);
@@ -246,7 +245,7 @@ function calc(){
 const t=actual,m=num(t.muestra),v=num(t.pilado),lot=num(t.lote),rej=['malla','mano','densi'].map(k=>num(t[k])||0);
 let o=num(t.oro);const est=isNaN(o)&&!isNaN(v);if(est)o=v-rej[0]-rej[1]-rej[2];
 $('big').textContent='—';$('tab').textContent='';$('warn').textContent='';
-I.tueste.value=t.tueste||hoy();preview(t);alertas(t);casillasLote(t);
+I.tueste.value=t.tueste||hoy();preview(t);alertas(t);
 const nd=diasEntre(t);$('dias').textContent=nd===null?'Días de secado: pon las dos fechas':nd<0?'Revisa las fechas: el reposo está antes del secado':'Días de secado: '+diasSecado(t);
 if(!(m>0)||isNaN(v))return;
 if(v>m||o>v||o<0){$('warn').textContent='Revisa los pesos: el pilado no puede pasar la muestra, ni el oro el pilado.';return}
@@ -257,8 +256,6 @@ $('big').textContent=f(o/m*100)+' %'+(lot>0?' · '+f(lot*o/m)+' lb':'');
 rows.forEach(([k,g])=>{const tr=$('tab').insertRow();[k,f(g/m*100)+' %',lot>0?f(lot*g/m)+' lb':f(g)+' g'].forEach(x=>tr.insertCell().textContent=x)});
 }
 // --- alertas: avisan, pero dejan guardar ---
-// Casillas para escoger la variedad al ingresar el lote.
-function casillasLote(t){casillas($('casillas-lote'),VARIEDADES,t.variedad?casillaDe({variedad:t.variedad}):'',v=>{I.variedad.value=v;I.variedad.dispatchEvent(new Event('input',{bubbles:true}))},false)}
 function alertas(t){const lista=[],marcar=new Set(),n=k=>num(String(t[k]||'').replace('%',''));
 const m=n('muestra'),v=n('pilado'),o=n('oro');
 if(v>m){marcar.add('pilado');lista.push('El peso pilado es mayor que la muestra')}
