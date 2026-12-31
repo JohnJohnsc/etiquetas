@@ -16,6 +16,22 @@ const FINCAS = {
   mg: "MARGARITA ESTATE", me: "MARGARITA ESTATE", mv: "MARGARITA ESTATE",
   lr: "LOS ROSALES ESTATE", le: "LOS ROSALES ESTATE"
 };
+const num = v => { const t = String(v ?? "").replace(/[%\s]/g, "").replace(",", "."); return t === "" ? NaN : Number(t); };
+// Libras, oro aproximado y merma, con la misma cuenta que se ve en la app.
+const cuentas = d => {
+  const m = num(d.muestra), v = num(d.pilado), lb = num(d.lote);
+  let o = num(d.oro);
+  if (isNaN(o)) o = v - ["malla", "mano", "densi"].reduce((a, k) => a + (num(d[k]) || 0), 0);
+  const vale = m > 0 && v <= m && o >= 0 && o <= v;
+  return { lb: lb > 0 ? lb : 0, oroLb: vale && lb > 0 ? lb * o / m : 0 };
+};
+const FICHA = ["puntaje", "aroma", "sabor", "acidez", "cuerpo", "catador", "comentario"];
+const fichaDe = f => {
+  const r = {};
+  for (const k of FICHA) { const v = String(f?.[k] ?? "").trim().slice(0, 200); if (v) r[k] = v; }
+  if (r.puntaje) { const n = num(r.puntaje); if (n >= 0 && n <= 100) r.puntaje = String(n); else delete r.puntaje; }
+  return r;
+};
 const idValido = id => /^[a-z0-9-]{8,40}$/i.test(String(id));
 
 export class Almacen extends DurableObject {
@@ -38,6 +54,8 @@ export class Almacen extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS fincas (ini TEXT PRIMARY KEY, finca TEXT NOT NULL)");
     this.sql.exec("CREATE INDEX IF NOT EXISTS lotes_creado ON lotes (creado)");
     this.sql.exec("CREATE INDEX IF NOT EXISTS catas_t ON catas (t)");
+    if (!this.filas("PRAGMA table_info(catas)").some(c => c.name === "ficha")) this.sql.exec("ALTER TABLE catas ADD COLUMN ficha TEXT");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS cata1 (lote TEXT PRIMARY KEY, ficha TEXT NOT NULL)");
     this.recuperar();
     this.numerar();
     this.sql.exec("CREATE TABLE IF NOT EXISTS ajustes (k TEXT PRIMARY KEY)");
@@ -95,8 +113,16 @@ export class Almacen extends DurableObject {
     const total = c.total + 1;
     datos.cata = String(total).padStart(2, "0");
     if (!datos.finca) { const finca = this.fincaDe(datos.nombre); if (finca) datos.finca = finca; }
-    return { id: f.id, n: f.num || f.n, editado: f.editado, catas: total, ultima: c.ultima || f.creado, creado: f.creado, datos };
+    return { puntaje: this.puntaje(f.id), id: f.id, n: f.num || f.n, editado: f.editado, catas: total, ultima: c.ultima || f.creado, creado: f.creado, datos };
   }
+  // El puntaje del lote es el de su cata más reciente que tenga uno.
+  puntaje(id) {
+    for (const c of this.filas("SELECT ficha FROM catas WHERE lote = ? AND ficha IS NOT NULL ORDER BY i DESC LIMIT 20", id)) {
+      const p = JSON.parse(c.ficha).puntaje; if (p) return p;
+    }
+    return this.ficha1(id).puntaje || "";
+  }
+  ficha1(id) { const f = this.filas("SELECT ficha FROM cata1 WHERE lote = ?", id)[0]; return f ? JSON.parse(f.ficha) : {}; }
   fincas() { return { ...Object.fromEntries(this.filas("SELECT ini, finca FROM fincas LIMIT 500").map(f => [f.ini, f.finca])), ...FINCAS }; }
   fincaDe(nombre) { const i = iniciales(nombre); return i ? FINCAS[i] || this.filas("SELECT finca FROM fincas WHERE ini = ?", i)[0]?.finca : undefined; }
   anotar(quien, accion, lote, cambios = []) {
@@ -151,10 +177,10 @@ export class Almacen extends DurableObject {
       const args = palabras.length ? [palabras.map(x => '"' + x + '"*').join(" ")] : [];
       const todas = [
         ...this.filas("SELECT l.id, l.creado AS t, 1 AS vez FROM lotes l WHERE l.borrado IS NULL" + busca + " ORDER BY l.creado DESC LIMIT ?", ...args, tope),
-        ...this.filas("SELECT l.id, c.t, 1 + (SELECT count(*) FROM catas x WHERE x.lote = c.lote AND x.i <= c.i) AS vez, c.i, c.nota FROM catas c JOIN lotes l ON l.id = c.lote WHERE l.borrado IS NULL" + busca + " ORDER BY c.t DESC LIMIT ?", ...args, tope),
+        ...this.filas("SELECT l.id, c.t, 1 + (SELECT count(*) FROM catas x WHERE x.lote = c.lote AND x.i <= c.i) AS vez, c.i, c.nota, c.ficha FROM catas c JOIN lotes l ON l.id = c.lote WHERE l.borrado IS NULL" + busca + " ORDER BY c.t DESC LIMIT ?", ...args, tope),
       ].sort((a, b) => b.t - a.t);
       return json({
-        catas: todas.slice(desde, desde + POR_PAGINA).map(x => ({ t: x.t, vez: x.vez, i: x.i, nota: x.nota || "", lote: this.salida(this.uno(x.id)) })),
+        catas: todas.slice(desde, desde + POR_PAGINA).map(x => ({ t: x.t, vez: x.vez, i: x.i, nota: x.nota || "", ficha: x.i ? JSON.parse(x.ficha || "{}") : this.ficha1(x.id), lote: this.salida(this.uno(x.id)) })),
         hayMas: todas.length > desde + POR_PAGINA,
       });
     }
@@ -162,8 +188,8 @@ export class Almacen extends DurableObject {
     if (p.accion === "dia") {
       const ini = Number(p.ini) || 0, fin = Number(p.fin) || 0;
       const lotes = this.filas("SELECT * FROM lotes WHERE creado >= ? AND creado < ? AND borrado IS NULL ORDER BY num LIMIT 200", ini, fin).map(f => this.salida(f));
-      const catas = this.filas("SELECT c.t, c.nota, l.num AS n, l.datos FROM catas c JOIN lotes l ON l.id = c.lote WHERE c.t >= ? AND c.t < ? AND l.borrado IS NULL ORDER BY c.t LIMIT 500", ini, fin)
-        .map(c => ({ t: c.t, nota: c.nota, n: c.n, lote: nombreDe(JSON.parse(c.datos)) }));
+      const catas = this.filas("SELECT c.t, c.nota, c.ficha, l.num AS n, l.datos FROM catas c JOIN lotes l ON l.id = c.lote WHERE c.t >= ? AND c.t < ? AND l.borrado IS NULL ORDER BY c.t LIMIT 500", ini, fin)
+        .map(c => ({ t: c.t, nota: c.nota || (JSON.parse(c.ficha || "{}").puntaje ? JSON.parse(c.ficha).puntaje + " pts" : ""), n: c.n, lote: nombreDe(JSON.parse(c.datos)) }));
       return json({ lotes, catas });
     }
 
@@ -186,9 +212,12 @@ export class Almacen extends DurableObject {
       // La app aprende la finca de cada iniciales a partir de lo que se escribe.
       const ini = iniciales(datos.nombre);
       if (ini && datos.finca && cambios.some(([k]) => k === "finca")) this.sql.exec("INSERT INTO fincas (ini, finca) VALUES (?, ?) ON CONFLICT(ini) DO UPDATE SET finca = excluded.finca", ini, datos.finca.trim());
+      // Un lote guardado sin internet conserva la hora en que se escribió (hasta 30 días atrás).
+      const pedido = Number(p.creado), ahora = Date.now();
+      const creado = pedido > ahora - 30 * 864e5 && pedido < ahora ? Math.floor(pedido) : ahora;
       if (cambios.length || !previo) {
         this.ctx.storage.transactionSync(() => {
-          this.sql.exec("INSERT INTO lotes (id, datos, editado, creado) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET datos = excluded.datos, editado = excluded.editado", id, JSON.stringify(datos), Date.now(), Date.now());
+          this.sql.exec("INSERT INTO lotes (id, datos, editado, creado) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET datos = excluded.datos, editado = excluded.editado", id, JSON.stringify(datos), Date.now(), creado);
           this.sql.exec("UPDATE lotes SET num = (SELECT coalesce(max(num), 0) + 1 FROM lotes WHERE borrado IS NULL) WHERE id = ? AND num IS NULL", id);
           this.indexar(this.uno(id).n, datos);
           this.anotar(quien, previo ? "editó" : "creó", nombreDe(datos), cambios);
@@ -197,14 +226,21 @@ export class Almacen extends DurableObject {
       return json(this.salida(this.uno(id)));
     }
 
-    if (["catar", "catas", "quitarCata"].includes(p.accion)) {
+    if (["catar", "catas", "quitarCata", "puntuar"].includes(p.accion)) {
       const f = this.uno(p.id);
       if (!f || f.borrado) return json({ error: "Ese lote ya no existe." }, 404);
       const lote = nombreDe(JSON.parse(f.datos));
       if (p.accion === "catar") {
         const nota = String(p.nota || "").slice(0, 300);
-        this.sql.exec("INSERT INTO catas (lote, t, quien, nota) VALUES (?, ?, ?, ?)", f.id, Date.now(), quien, nota);
+        const ficha = fichaDe(p.ficha);
+        this.sql.exec("INSERT INTO catas (lote, t, quien, nota, ficha) VALUES (?, ?, ?, ?, ?)", f.id, Date.now(), quien, nota, JSON.stringify(ficha));
         this.anotar(quien, "registró una cata de", lote + (nota ? " (" + nota + ")" : ""));
+      }
+      if (p.accion === "puntuar") {
+        const ficha = fichaDe(p.ficha);
+        if (p.i) this.sql.exec("UPDATE catas SET ficha = ? WHERE i = ? AND lote = ?", JSON.stringify(ficha), Number(p.i) || 0, f.id);
+        else this.sql.exec("INSERT INTO cata1 (lote, ficha) VALUES (?, ?) ON CONFLICT(lote) DO UPDATE SET ficha = excluded.ficha", f.id, JSON.stringify(ficha));
+        this.anotar(quien, "anotó la cata de", lote + (ficha.puntaje ? " (" + ficha.puntaje + " pts)" : ""));
       }
       if (p.accion === "quitarCata" && this.filas("SELECT i FROM catas WHERE i = ? AND lote = ?", Number(p.i) || 0, f.id).length) {
         this.sql.exec("DELETE FROM catas WHERE i = ?", Number(p.i));
@@ -220,6 +256,44 @@ export class Almacen extends DurableObject {
         this.anotar(quien, "eliminó", nombreDe(JSON.parse(f.datos)));
       }
       return json({ ok: true });
+    }
+
+    // Datos frescos de los lotes elegidos, para el Excel.
+    if (p.accion === "lotes") {
+      const filas = (Array.isArray(p.ids) ? p.ids.slice(0, 2000) : []).map(id => this.uno(id)).filter(f => f && !f.borrado);
+      return json({ lotes: filas.map(f => this.salida(f)).sort((a, b) => a.n - b.n) });
+    }
+
+    if (p.accion === "resumen") {
+      const fincas = {};
+      for (const f of this.filas("SELECT datos FROM lotes WHERE borrado IS NULL")) {
+        const d = JSON.parse(f.datos), k = String(d.finca || this.fincaDe(d.nombre) || "SIN FINCA").trim().toUpperCase();
+        const r = fincas[k] ||= { finca: k, lotes: 0, lb: 0, oroLb: 0 }, c = cuentas(d);
+        r.lotes++; r.lb += c.lb; r.oroLb += c.oroLb;
+      }
+      return json({ fincas: Object.values(fincas).sort((a, b) => b.lotes - a.lotes) });
+    }
+
+    if (["todo", "papelera", "recuperar"].includes(p.accion)) {
+      if (rol !== "admin") return json({ error: "Solo el administrador puede hacer esto." }, 403);
+      const desde = Math.max(0, Math.floor(Number(p.desde) || 0));
+      if (p.accion === "todo") {
+        const filas = this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY num LIMIT 501 OFFSET ?", desde);
+        return json({ lotes: filas.slice(0, 500).map(f => this.salida(f)), hayMas: filas.length > 500 });
+      }
+      if (p.accion === "recuperar") {
+        const f = this.uno(p.id);
+        if (f?.borrado) this.ctx.storage.transactionSync(() => {
+          // Si su número ya lo tiene otro lote, toma el siguiente libre.
+          const ocupado = this.filas("SELECT n FROM lotes WHERE borrado IS NULL AND num = ?", f.num).length;
+          this.sql.exec("UPDATE lotes SET borrado = NULL WHERE id = ?", f.id);
+          if (ocupado) this.sql.exec("UPDATE lotes SET num = (SELECT max(num) + 1 FROM lotes WHERE borrado IS NULL) WHERE id = ?", f.id);
+          this.indexar(f.n, JSON.parse(f.datos));
+          this.anotar(quien, "recuperó", nombreDe(JSON.parse(f.datos)));
+        });
+      }
+      const filas = this.filas("SELECT * FROM lotes WHERE borrado IS NOT NULL ORDER BY borrado DESC LIMIT 101 OFFSET ?", p.accion === "papelera" ? desde : 0);
+      return json({ lotes: filas.slice(0, 100).map(f => ({ id: f.id, n: f.num || f.n, borrado: f.borrado, datos: JSON.parse(f.datos) })), hayMas: filas.length > 100 });
     }
 
     if (p.accion === "exportar") {

@@ -66,12 +66,20 @@ dialog{border:1px solid #000;border-radius:18px;padding:18px;width:min(88vw,340p
 dialog::backdrop{background:rgba(0,0,0,.55)}
 dialog button{margin-top:8px}
 #dias{margin:0;font-weight:700;text-align:center}
+input.mal{border:2px solid #b00020}
+.al{color:#b00020;font-weight:700;text-align:center;margin:8px 0}
+#cola{margin-bottom:12px;text-align:center;font-weight:700}
+#ficha{max-height:88vh;overflow:auto;width:min(92vw,400px)}
+.tri{display:flex;margin-top:6px}.tri span{flex:1;font-size:.8rem}.tri b{display:block;font-size:1.2rem}
 </style>
 </head>
 <body>
 <header id="marca"><img id="logo" alt="Garrido Specialty Coffee"></header>
 <main>
+<div id="cola" class="carta" hidden></div>
 <section id="v-buscar">
+<button id="verfinca" class="alt ancho" style="margin:0 0 10px">Resumen por finca</button>
+<div id="porfinca" hidden></div>
 <input id="q" type="search" placeholder="Nombre, PP o PG" aria-label="Buscar por nombre, PP o PG" autocomplete="off">
 <div class="g" style="margin-top:10px"><label class="full">Finca<select id="f-finca"></select></label><label>Variedad<select id="f-variedad"></select></label><label>Proceso<select id="f-proceso"></select></label></div>
 <button id="sinfiltro" class="alt ancho" hidden>Quitar filtros</button>
@@ -79,9 +87,11 @@ dialog button{margin-top:8px}
 <b id="cuantos"></b>
 <button id="sueltas" class="ancho">Etiquetas de cata (PDF)</button>
 <button id="labpdf" class="alt ancho">Análisis de laboratorio (PDF)</button>
+<button id="excel" class="ancho">Excel (.xlsx)</button>
 <button id="limpiar" class="alt ancho">Quitar selección</button>
 </div>
 <h2 id="titulo">Lotes</h2>
+<button id="todos" class="alt ancho" style="margin:0 0 10px">Elegir los que se ven</button>
 <div id="lista"></div>
 <button id="mas" class="alt ancho" hidden>Ver más</button>
 </section>
@@ -93,6 +103,7 @@ dialog button{margin-top:8px}
 <h2>Etiqueta de cata</h2>
 <svg id="prev" viewBox="-1 0 102 68" role="img" aria-label="Vista previa de la etiqueta"></svg>
 <div id="fechat"></div>
+<div id="alertas" aria-live="polite"></div>
 <button id="guardar" class="ancho">Guardar lote</button>
 <button id="cancelar" class="alt ancho" hidden>Cancelar</button>
 <button id="venta" class="alt ancho">Etiqueta de cata (PDF)</button>
@@ -119,7 +130,9 @@ dialog button{margin-top:8px}
 <section id="v-admin" hidden>
 <h2>Administrador</h2>
 <form id="entrar" class="carta"><label>Clave<input id="clave" type="password" autocomplete="current-password" required></label><button class="ancho">Entrar</button></form>
-<div id="panel" hidden><button id="salir" class="alt ancho">Salir</button><h2>Registro de movimientos</h2><div id="registro"></div><button id="maslog" class="alt ancho" hidden>Ver más</button></div>
+<div id="panel" hidden><button id="salir" class="alt ancho">Salir</button>
+<h2>Respaldo</h2><button id="todoexcel" class="ancho">Descargar todo en Excel</button>
+<h2>Papelera</h2><button id="verpapelera" class="alt ancho">Ver lotes eliminados</button><div id="papelera" style="margin-top:10px"></div><h2>Registro de movimientos</h2><div id="registro"></div><button id="maslog" class="alt ancho" hidden>Ver más</button></div>
 </section>
 </main>
 <div id="aviso" role="status"></div>
@@ -130,6 +143,8 @@ dialog button{margin-top:8px}
 <button class="alt ancho" value="carta">Hoja carta (4 por página)</button>
 <button class="alt ancho" value="">Cancelar</button>
 </form></dialog>
+<dialog id="ficha"><form method="dialog"><p><b id="ficha-t"></b></p><div class="g" id="ficha-c"></div>
+<button class="ancho" value="ok">Guardar cata</button><button class="alt ancho" value="sin" id="ficha-sin">Guardar sin puntaje</button><button class="alt ancho" value="" formnovalidate>Cancelar</button></form></dialog>
 <nav>
 <button data-v="buscar" aria-current="page">Lotes</button>
 <button data-v="lote">Nuevo lote</button>
@@ -205,7 +220,7 @@ function calc(){
 const t=actual,m=num(t.muestra),v=num(t.pilado),lot=num(t.lote),rej=['malla','mano','densi'].map(k=>num(t[k])||0);
 let o=num(t.oro);const est=isNaN(o)&&!isNaN(v);if(est)o=v-rej[0]-rej[1]-rej[2];
 $('big').textContent='—';$('tab').textContent='';$('warn').textContent='';
-I.tueste.value=t.tueste||hoy();preview(t);
+I.tueste.value=t.tueste||hoy();preview(t);alertas(t);
 const nd=diasEntre(t);$('dias').textContent=nd===null?'Días de secado: pon las dos fechas':nd<0?'Revisa las fechas: el reposo está antes del secado':'Días de secado: '+diasSecado(t);
 if(!(m>0)||isNaN(v))return;
 if(v>m||o>v||o<0){$('warn').textContent='Revisa los pesos: el pilado no puede pasar la muestra, ni el oro el pilado.';return}
@@ -215,12 +230,35 @@ rows.push([est?'Oro estimado':'Verde premium (oro)',o],['Merma total',m-o]);
 $('big').textContent=f(o/m*100)+' %'+(lot>0?' · '+f(lot*o/m)+' lb':'');
 rows.forEach(([k,g])=>{const tr=$('tab').insertRow();[k,f(g/m*100)+' %',lot>0?f(lot*g/m)+' lb':f(g)+' g'].forEach(x=>tr.insertCell().textContent=x)});
 }
+// --- alertas: avisan, pero dejan guardar ---
+function alertas(t){const lista=[],marcar=new Set(),n=k=>num(String(t[k]||'').replace('%',''));
+['hum1','hum2'].forEach(k=>{const h=n(k);if(!isNaN(h)&&(h<10||h>12)){marcar.add(k);if(!lista.length)lista.push('Humedad fuera de rango (10 a 12 %)')}});
+const m=n('muestra'),v=n('pilado'),o=n('oro');
+if(v>m){marcar.add('pilado');lista.push('El peso pilado es mayor que la muestra')}
+if(o>v){marcar.add('oro');lista.push('El peso en oro es mayor que el pilado')}
+const d=diasEntre(t);if(d!==null&&d<0){marcar.add('fir');lista.push('El reposo está antes del inicio de secado')}
+['hum1','hum2','pilado','oro','fir'].forEach(k=>I[k].classList.toggle('mal',marcar.has(k)));
+const box=$('alertas');box.textContent='';lista.forEach(x=>{const p=document.createElement('p');p.className='al';p.textContent='⚠ '+x;box.append(p)})}
+// --- sin internet: lo guardado espera en este teléfono y se envía solo ---
+const SINRED='Sin conexión a internet.';
+const leerCola=()=>{try{return JSON.parse(localStorage.getItem('pendientes'))||[]}catch(e){return[]}};
+function escribirCola(l){localStorage.setItem('pendientes',JSON.stringify(l));pintarCola()}
+function pintarCola(){const l=leerCola(),b=$('cola');b.hidden=!l.length;b.textContent=l.length?'Sin enviar: '+l.length+(l.length===1?' lote':' lotes')+' ('+l.map(x=>x.nombre).join(', ')+'). Se envía al volver el internet.':''}
+function encolar(x){const l=leerCola(),y=l.find(e=>e.id===x.id);if(y){Object.assign(y.cambios,x.cambios);y.corregir=y.corregir||x.corregir;y.nombre=x.nombre}else l.push(x);
+try{escribirCola(l)}catch(e){throw new Error('Sin internet y el teléfono no deja guardar. No cierres la app.')}}
+let enviando=false;
+async function enviarCola(){if(enviando||!leerCola().length)return;enviando=true;let enviados=0;
+for(const x of leerCola()){try{await api('guardar',{id:x.id,corregir:x.corregir,creado:x.creado,cambios:x.cambios});enviados++}
+catch(e){if(e.message===SINRED)break;aviso(x.nombre+': '+e.message);if(!/eliminado/.test(e.message))continue}
+escribirCola(leerCola().filter(y=>JSON.stringify(y)!==JSON.stringify(x)))}
+enviando=false;if(enviados){aviso(enviados+(enviados===1?' lote enviado.':' lotes enviados.'));buscar().catch(()=>{});cargarOpciones().catch(()=>{})}}
+
 // --- servidor ---
 let clave='',equipo='';
 try{equipo=localStorage.getItem('equipo')||'';clave=localStorage.getItem('admin')||''}catch(e){}
 if(!equipo){equipo=Math.random().toString(36).slice(2,6);try{localStorage.setItem('equipo',equipo)}catch(e){}}
 async function api(accion,extra={}){
-const r=await fetch('/api',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({accion,clave,equipo,...extra})}).catch(()=>{throw new Error('Sin conexión a internet.')});
+const r=await fetch('/api',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({accion,clave,equipo,...extra})}).catch(()=>{throw new Error(SINRED)});
 const j=await r.json().catch(()=>({error:'El servidor no respondió bien.'}));
 if(!r.ok)throw new Error(j.error||'Error '+r.status);return j}
 const nuevoId=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
@@ -228,7 +266,7 @@ const pendiente=()=>campos.filter(k=>(actual[k]||'')!==(original[k]||''));
 const sucio=()=>lleno(actual)&&pendiente().length>0;
 function ver(v){['buscar','lote','catas','dia','admin'].forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));window.scrollTo(0,0)}
 // La finca se llena sola según las iniciales del nombre del café.
-let fincas={},fincaPuesta='';
+let fincas={},fincaPuesta='';try{fincas=JSON.parse(localStorage.getItem('fincas'))||{}}catch(e){}
 function ponerFinca(){const i=((actual.nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().match(/^[A-Za-z]{2,}/)||[''])[0].toLowerCase(),f=fincas[i]||'';
 if(!I.finca.value||I.finca.value===fincaPuesta){I.finca.value=actual.finca=fincaPuesta=f}}
 // Tras guardar, el formulario queda en blanco y arriba se ve lo último guardado.
@@ -251,7 +289,11 @@ if(otro){const antes=(original.nombre||'sin nombre')+(original.pp?' (PP '+origin
 if(!confirm('Vas a cambiar el PP o el nombre de '+antes+'.\n\n¿Guardar el cambio en este lote? Los datos anteriores se reemplazan.\n\n(Si es otro café, toca Cancelar y usa “Nuevo lote”.)'))return false;
 corregir=true}
 actual._nid=actual._nid||actual._id||nuevoId();
-const t=actual,j=await api('guardar',{id:t._nid,corregir,cambios:Object.fromEntries(pendiente().map(k=>[k,String(t[k]||'')]))});
+const t=actual,cambios=Object.fromEntries(pendiente().map(k=>[k,String(t[k]||'')]));let j;
+try{if(leerCola().some(x=>x.id===t._nid))throw new Error(SINRED); // ya está en espera: se junta con lo pendiente
+j=await api('guardar',{id:t._nid,corregir,cambios})}catch(e){if(e.message!==SINRED)throw e;
+encolar({id:t._nid,corregir,cambios,creado:Date.now(),nombre:t.nombre||t.pp||'sin nombre'});
+t._id=t._nid;original=Object.fromEntries(campos.map(k=>[k,t[k]||'']));setTimeout(enviarCola,3000);return'pendiente'}
 delete t.cata;Object.assign(t,j.datos,{_id:j.id,_n:j.n,_nid:j.id});conteo(j);original={...j.datos};$('cual').textContent='Lote N° '+dos(j.n);$('cual').hidden=false;$('borrar').hidden=false;
 if(elegidos.has(j.id))elegidos.set(j.id,j);
 buscar().catch(()=>{});return true}
@@ -323,6 +365,37 @@ d.setDrawColor(0);d.setLineWidth(.3);d.roundedRect(x,y,W,134,3,3,'S');d.setLineW
 bajar(d,'analisis-laboratorio.pdf');
 api('exportar',{ids:lotes.map(l=>l.id),tipo:'análisis de laboratorio'}).catch(()=>aviso('PDF generado, pero no se anotó en el registro.'))}
 async function delForm(fn){try{if(await guardar())fn([{id:actual._id,n:actual._n,datos:{...original}}])}catch(e){aviso('No se pudo: '+e.message)}}
+// --- Excel (.xlsx) ---
+const xml=v=>String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const colX=i=>(i>25?colX(Math.floor(i/26)-1):'')+String.fromCharCode(65+i%26);
+function zip(archivos){const enc=new TextEncoder(),T=new Uint32Array(256).map((_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n});
+const crc=b=>{let c=~0;for(const x of b)c=T[(c^x)&255]^(c>>>8);return~c>>>0},u16=n=>[n&255,n>>8&255],u32=n=>[...u16(n&65535),...u16(n>>>16)];
+const partes=[],indice=[];let pos=0;
+for(const[nombre,texto]of archivos){const n=enc.encode(nombre),d=enc.encode(texto),com=[...u16(20),...u16(0x800),...u16(0),...u16(0),...u16(0x21),...u32(crc(d)),...u32(d.length),...u32(d.length),...u16(n.length),...u16(0)];
+partes.push(new Uint8Array([...u32(0x04034b50),...com]),n,d);indice.push(new Uint8Array([...u32(0x02014b50),...u16(20),...com,...u16(0),...u16(0),...u16(0),...u32(0),...u32(pos)]),n);pos+=30+n.length+d.length}
+const tam=indice.reduce((a,x)=>a+x.length,0);
+return new Blob([...partes,...indice,new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(archivos.length),...u16(archivos.length),...u32(tam),...u32(pos),...u16(0)])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+const COLUMNAS=[['LOTE',7],['PP',9],['PG',9],['NOMBRE',28],['FINCA',24],['VARIEDAD',15],['PROCESO',13],['PERGAMINO / BELLOTA',14],['CANTIDAD (lb)',13],['VERDE APROX. (lb)',13],['MERMA (%)',11],['HUMEDAD (%)',11],['DENSIDAD (KG/HL)',13],['VECES CATADO',10],['PUNTAJE',10]];
+function filaExcel(l){const t=l.datos,n=k=>{const v=num(String(t[k]||'').replace('%',''));return isNaN(v)?null:v},txt=v=>v||'';
+const m=n('muestra'),v=n('pilado'),lb=n('lote');let o=n('oro');if(o===null&&v!==null)o=v-['malla','mano','densi'].reduce((a,k)=>a+(n(k)||0),0);
+const vale=m>0&&v!==null&&v<=m&&o>=0&&o<=v,dec=(x,s)=>x===null?'':{v:x,s};
+return[l.n,txt(t.pp),txt(t.pg),txt(t.nombre),txt(t.finca),txt(t.variedad),txt(t.proceso),t.tipo||'Pergamino',dec(lb,3),vale&&lb>0?{v:lb*o/m,s:3}:'',vale?{v:1-o/m,s:4}:'',dec(n('hum2')??n('hum1'),5),dec(n('kghl'),5),l.catas,dec(l.puntaje?Number(l.puntaje):null,2)]}
+function libro(lotes){const celda=(x,c,f)=>{const s=typeof x==='object'?x.s:2,v=typeof x==='object'?x.v:x,r=' r="'+colX(c)+f+'"';
+return typeof v==='number'?'<c'+r+' s="'+s+'"><v>'+v+'</v></c>':'<c'+r+' s="'+s+'" t="inlineStr"><is><t>'+xml(v)+'</t></is></c>'};
+const fila=(vals,f,alto)=>'<row r="'+f+'"'+(alto?' ht="'+alto+'" customHeight="1"':'')+'>'+vals.map((x,c)=>celda(x,c,f)).join('')+'</row>';
+const rango='A1:'+colX(COLUMNAS.length-1)+(lotes.length+1),N='http://schemas.openxmlformats.org/',R=N+'officeDocument/2006/relationships';
+const hoja='<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="'+N+'spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+
+COLUMNAS.map(([,w],i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols><sheetData>'+fila(COLUMNAS.map(([t])=>({v:t,s:1})),1,34)+lotes.map((l,i)=>fila(filaExcel(l),i+2)).join('')+'</sheetData><autoFilter ref="'+rango+'"/><pageSetup orientation="landscape"/></worksheet>';
+const xf=(id,extra)=>'<xf numFmtId="'+id+'" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"'+(extra||'')+'><alignment horizontal="center" vertical="center"/></xf>',lado=k=>'<'+k+' style="thin"><color rgb="FF999999"/></'+k+'>';
+const estilos='<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="'+N+'spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF000000"/></patternFill></fill></fills><borders count="2"><border/><border>'+['left','right','top','bottom'].map(lado).join('')+'</border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="6"><xf/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'+xf(0)+xf(2)+xf(10)+xf(164)+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+const tipo='application/vnd.openxmlformats-officedocument.spreadsheetml.';
+return zip([['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8"?><Types xmlns="'+N+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="'+tipo+'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="'+tipo+'styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="'+tipo+'worksheet+xml"/></Types>'],
+['_rels/.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="'+N+'package/2006/relationships"><Relationship Id="rId1" Type="'+R+'/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="'+N+'spreadsheetml/2006/main" xmlns:r="'+R+'"><sheets><sheet name="Lotes" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Lotes!$A$1:$'+colX(COLUMNAS.length-1)+'$'+(lotes.length+1)+'</definedName></definedNames></workbook>'],
+['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="'+N+'package/2006/relationships"><Relationship Id="rId1" Type="'+R+'/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+R+'/styles" Target="styles.xml"/></Relationships>'],
+['xl/styles.xml',estilos],['xl/worksheets/sheet1.xml',hoja]])}
+function bajarExcel(lotes,nombre){const u=URL.createObjectURL(libro(lotes)),a=document.createElement('a');a.href=u;a.download=nombre;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
+
 // --- búsqueda ---
 const elegidos=new Map();let vistos=[],turno=0;
 function pintarSeleccion(){$('seleccion').hidden=!elegidos.size;$('cuantos').textContent=elegidos.size+(elegidos.size===1?' lote elegido':' lotes elegidos')}
@@ -348,18 +421,34 @@ const q=$('q').value.trim(),n=++turno;
 const filtros=filtrosPuestos(),filtrando=Object.keys(filtros).length>0;
 const j=await api('buscar',{q,filtros,desde:mas?vistos.length:0});if(n!==turno)return;
 $('sinfiltro').hidden=!(filtrando||q);
-fincas=j.fincas||fincas;vistos=mas?vistos.concat(j.lotes):j.lotes;
+fincas=j.fincas||fincas;try{localStorage.setItem('fincas',JSON.stringify(fincas))}catch(e){}
+$('todos').hidden=!j.lotes.length&&!mas;vistos=mas?vistos.concat(j.lotes):j.lotes;
 const box=$('lista');if(!mas)box.textContent='';j.lotes.forEach(l=>box.append(fila(l)));
 if(!vistos.length)box.textContent=q||filtrando?'No se encontró ningún lote.':'Todavía no hay lotes. Toca “Nuevo lote”.';
 $('titulo').textContent=filtrando?j.total+(j.total===1?' lote':' lotes'):q?'Resultados':'Lotes';$('mas').hidden=!j.hayMas;
 $('panel').hidden=j.rol!=='admin';$('entrar').hidden=j.rol==='admin'}
 let espera;$('q').oninput=()=>{clearTimeout(espera);if($('q').value.trim().toLowerCase()==='#admin'){$('q').value='';abrirAdmin();return}espera=setTimeout(()=>buscar().catch(e=>aviso(e.message)),450)};
 $('mas').onclick=()=>buscar(true).catch(e=>aviso(e.message));
+$('excel').onclick=async()=>{try{const ids=enOrden().map(l=>l.id),j=await api('lotes',{ids});bajarExcel(j.lotes,'lotes-garrido-'+hoy()+'.xlsx');api('exportar',{ids,tipo:'Excel'}).catch(()=>{})}catch(e){aviso(e.message)}};
+$('todos').onclick=()=>{vistos.forEach(l=>elegidos.set(l.id,l));$('lista').querySelectorAll('input[type=checkbox]').forEach(k=>k.checked=true);pintarSeleccion()};
+$('verfinca').onclick=async()=>{const box=$('porfinca');if(!box.hidden){box.hidden=true;$('verfinca').textContent='Resumen por finca';return}
+try{const j=await api('resumen'),n=x=>x.toLocaleString('es-PA',{maximumFractionDigits:0});box.textContent='';
+j.fincas.forEach(r=>{const d=document.createElement('div'),b=document.createElement('b'),t=document.createElement('div');d.className='carta';b.textContent=r.finca;t.className='tri';
+[[r.lotes,r.lotes===1?'lote':'lotes'],[n(r.lb),'lb perg./bellota'],[n(r.oroLb),'lb verde aprox.']].forEach(([v,e])=>{const sp=document.createElement('span'),g=document.createElement('b');g.textContent=v;sp.append(g,e);t.append(sp)});d.append(b,t);box.append(d)});
+if(!j.fincas.length)box.textContent='Todavía no hay lotes.';box.hidden=false;$('verfinca').textContent='Ocultar resumen'}catch(e){aviso(e.message)}};
+$('todoexcel').onclick=async()=>{const b=$('todoexcel');b.disabled=true;try{let todo=[],mas=true;while(mas){const j=await api('todo',{desde:todo.length});todo=todo.concat(j.lotes);mas=j.hayMas;b.textContent='Descargando… '+todo.length}
+bajarExcel(todo,'respaldo-garrido-'+hoy()+'.xlsx')}catch(e){aviso(e.message)}b.textContent='Descargar todo en Excel';b.disabled=false};
+function pintarPapelera(j){const box=$('papelera');box.textContent='';
+j.lotes.forEach(l=>{const d=document.createElement('div'),t=document.createElement('b'),m=document.createElement('div'),b=document.createElement('button');d.className='carta';
+t.textContent=l.datos.nombre||l.datos.variedad||'Sin nombre';m.textContent=['N° '+dos(l.n),l.datos.pp&&'PP '+l.datos.pp,'eliminado '+cuando(l.borrado)].filter(Boolean).join(' · ');b.textContent='Recuperar';b.className='ancho';
+b.onclick=async()=>{b.disabled=true;try{pintarPapelera(await api('recuperar',{id:l.id}));aviso('Lote recuperado.')}catch(e){aviso(e.message);b.disabled=false}};d.append(t,m,b);box.append(d)});
+if(!j.lotes.length)box.textContent='La papelera está vacía.'}
+$('verpapelera').onclick=()=>api('papelera').then(pintarPapelera).catch(e=>aviso(e.message));
 $('sueltas').onclick=()=>etiquetas(enOrden());
 $('labpdf').onclick=()=>laboratorio(enOrden());
 $('limpiar').onclick=()=>{elegidos.clear();pintarSeleccion();buscar().catch(e=>aviso(e.message))};
 const volverALotes=()=>{actual={};original={};ver('buscar');cargarOpciones().then(()=>buscar()).catch(e=>aviso(e.message))};
-$('guardar').onclick=async()=>{$('guardar').disabled=true;const editando=!!actual._id;try{if(await guardar()){const l={id:actual._id,n:actual._n,catas:Number(original.cata)||1,datos:{...original}};
+$('guardar').onclick=async()=>{$('guardar').disabled=true;const editando=!!actual._id;try{const r=await guardar();if(r==='pendiente'){actual={};original={};abrir(null);aviso('Sin internet: guardado en este teléfono. Se enviará solo.')}else if(r){const l={id:actual._id,n:actual._n,catas:Number(original.cata)||1,datos:{...original}};
 if(editando){volverALotes();aviso('Cambios guardados en el lote N° '+dos(l.n)+'.')}
 else{actual={};original={};abrir(null);mostrarUltimo(l);I.pp.focus({preventScroll:true});aviso('Lote N° '+dos(l.n)+' guardado.')}}}catch(e){aviso('No se guardó: '+e.message)}$('guardar').disabled=false};
 $('cancelar').onclick=()=>{if(sucio()&&!confirm('¿Descartar los cambios?'))return;volverALotes()};
@@ -367,15 +456,25 @@ $('venta').onclick=()=>delForm(etiquetas);
 $('analisis').onclick=()=>delForm(laboratorio);
 $('borrar').onclick=()=>eliminar({id:actual._id,n:actual._n,datos:original});
 // --- catas ---
-async function catar(id){const nota=prompt('Volver a catar este lote. Nota o puntaje (opcional):','');if(nota===null)return null;
-const j=await api('catar',{id,nota});aviso('Cata registrada. '+veces(j.catas)+'.');return j}
+const FICHA=[['puntaje','Puntaje (0–100)',1],['aroma','Aroma'],['sabor','Sabor'],['acidez','Acidez'],['cuerpo','Cuerpo'],['catador','Catador',1],['comentario','Comentario',1]];
+const F_=Object.fromEntries(FICHA.map(([k,t,full])=>{const l=document.createElement('label'),n=document.createElement('input');l.textContent=t;if(full)l.className='full';
+if(k==='puntaje'){n.type='number';n.min=0;n.max=100;n.step='any';n.inputMode='decimal'}else n.maxLength=200;l.append(n);$('ficha-c').append(l);return[k,n]}));
+const textoFicha=f=>FICHA.filter(([k])=>f?.[k]).map(([k,t])=>k==='puntaje'?f[k]+' pts':k==='comentario'?f[k]:t+': '+f[k]).join(' · ');
+function pedirFicha(titulo,previa,nueva){const g=$('ficha');$('ficha-t').textContent=titulo;$('ficha-sin').hidden=!nueva;
+FICHA.forEach(([k])=>F_[k].value=previa?.[k]||'');g.returnValue='';
+return new Promise(ok=>{g.onclose=()=>ok(g.returnValue==='ok'?Object.fromEntries(FICHA.map(([k])=>[k,F_[k].value.trim()])):g.returnValue==='sin'?{}:null);
+$('ficha-sin').setAttribute('formnovalidate','');g.showModal()})}
+async function catar(id){const ficha=await pedirFicha('Volver a catar',{},true);if(!ficha)return null;
+const j=await api('catar',{id,ficha});aviso('Cata registrada. '+veces(j.catas)+'.');return j}
 function tarjetaCata(x){const l=x.lote,t=l.datos,c=document.createElement('div');c.className='carta';
 const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
 const m=document.createElement('div');m.textContent=['N° '+dos(l.n),t.pp&&'PP '+t.pp,t.proceso,cuando(x.t).slice(11),x.nota].filter(Boolean).join(' · ');
 const v=document.createElement('div');v.className='big';v.textContent=veces(x.vez);
 const b=document.createElement('button');b.textContent='Volver a catar';b.className='ancho';
 b.onclick=async()=>{b.disabled=true;try{if(await catar(l.id))await verCatas()}catch(e){aviso(e.message)}b.disabled=false};
-c.append(s,m,v,b);
+c.append(s,m,v);const tf=textoFicha(x.ficha);if(tf){const p=document.createElement('div');p.textContent=tf;c.append(p)}c.append(b);
+const pf=document.createElement('button');pf.textContent=tf?'Cambiar puntaje y notas':'Puntaje y notas';pf.className='alt ancho';
+pf.onclick=async()=>{const ficha=await pedirFicha(veces(x.vez)+' · '+s.textContent,x.ficha,false);if(!ficha)return;try{await api('puntuar',{id:l.id,i:x.i,ficha});await verCatas();aviso('Notas guardadas.')}catch(e){aviso(e.message)}};c.append(pf);
 // La primera cata es el ingreso del lote; solo se pueden quitar las repetidas.
 if(x.i){const q=document.createElement('button');q.textContent='Quitar esta cata';q.className='alt ancho';
 q.onclick=async()=>{if(!confirm('¿Quitar esta cata?'))return;try{await api('quitarCata',{id:l.id,i:x.i});await verCatas()}catch(e){aviso(e.message)}};c.append(q)}
@@ -392,7 +491,7 @@ h.onclick=()=>{g.open?diasAbiertos.delete(dia):diasAbiertos.add(dia)};box.append
 if(!catasVistas)box.textContent=q?'No se encontró ninguna muestra.':'Todavía no hay muestras.';$('mascatas').hidden=!j.hayMas}
 $('qc').oninput=()=>{clearTimeout(esperaCatas);esperaCatas=setTimeout(()=>verCatas().catch(e=>aviso(e.message)),450)};
 $('mascatas').onclick=()=>verCatas(true).catch(e=>aviso(e.message));
-$('otra').onclick=async()=>{try{if(!await guardar())return;const j=await catar(actual._id);if(j){actual.cata=original.cata=j.datos.cata;conteo(j);buscar().catch(()=>{})}}catch(e){aviso(e.message)}};
+$('otra').onclick=async()=>{try{const r=await guardar();if(!r)return;if(r==='pendiente'){aviso('Sin internet: la cata se anota cuando el lote se envíe.');return}const j=await catar(actual._id);if(j){actual.cata=original.cata=j.datos.cata;conteo(j);buscar().catch(()=>{})}}catch(e){aviso(e.message)}};
 // --- historial por día ---
 let delDia=[],turnoDia=0;
 $('dia').value=hoy();
@@ -421,7 +520,7 @@ if(!vistosLog)box.textContent='Sin movimientos todavía.';$('maslog').hidden=!j.
 const olvidar=()=>{clave='';try{localStorage.removeItem('admin')}catch(e){}};
 $('entrar').onsubmit=async e=>{e.preventDefault();clave=$('clave').value;
 try{await registro();try{localStorage.setItem('admin',clave)}catch(e){}$('clave').value='';$('panel').hidden=false;$('entrar').hidden=true}catch(x){olvidar();aviso(x.message)}};
-$('salir').onclick=()=>{botonAdmin.hidden=true;ver('buscar');olvidar();$('registro').textContent='';$('panel').hidden=true;$('entrar').hidden=false};
+$('salir').onclick=()=>{botonAdmin.hidden=true;ver('buscar');olvidar();$('registro').textContent='';$('papelera').textContent='';$('panel').hidden=true;$('entrar').hidden=false};
 // La pestaña Admin solo se ve en el equipo del administrador.
 const botonAdmin=document.querySelector('nav [data-v=admin]');botonAdmin.hidden=!clave;
 function abrirAdmin(){botonAdmin.hidden=false;ver('admin')}
@@ -438,7 +537,7 @@ if(v==='admin'&&clave)registro().catch(e=>aviso(e.message))});
 let version=null;
 async function revisarVersion(){try{const r=await fetch('./',{cache:'no-store'});if(!r.ok)return;const t=await r.text();
 if(version===null){version=t;return}
-if(t!==version&&!sucio()&&!elegidos.size)location.reload()}catch(e){}}
+if(t!==version&&!sucio()&&!elegidos.size&&!document.querySelector('dialog[open]'))location.reload()}catch(e){}}
 revisarVersion();setInterval(()=>{if(!document.hidden)revisarVersion()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)revisarVersion()});
 // La lista se refresca sola, para ver lo que guardan los demás sin cerrar la app.
@@ -447,7 +546,8 @@ setInterval(refrescar,30000);document.addEventListener('visibilitychange',refres
 window.addEventListener('beforeunload',e=>{if(sucio())e.preventDefault()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 cargarOpciones().catch(()=>{});
-buscar().catch(e=>{if(clave){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
+pintarCola();enviarCola();window.addEventListener('online',enviarCola);setInterval(enviarCola,30000);
+buscar().catch(e=>{if(clave&&e.message!==SINRED){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
 </script>
 </body>
 </html>

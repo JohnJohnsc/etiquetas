@@ -1,5 +1,6 @@
 // Primero la red, para tener siempre la última versión; la copia guardada solo se usa sin internet.
-self.addEventListener("install", () => self.skipWaiting());
+// Se guarda la app al instalar, para que abra sin internet.
+self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open("etiquetas").then(c => c.addAll(["./", "jspdf.js", "manifest.webmanifest"]))); });
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
