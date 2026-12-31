@@ -88,6 +88,10 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 .exportar button{display:flex;flex-direction:column;justify-content:center;align-items:center;width:100%;min-height:76px;margin:0;padding:8px;line-height:1.25;text-align:center}
 .exportar button small{font-size:.72rem;font-weight:400;margin-top:4px}
 @media(min-width:620px){.exportar{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.exportar button[hidden]{display:none}
+.exportar.dos{grid-template-columns:repeat(2,minmax(0,1fr))}
+.exportar.tres{grid-template-columns:repeat(3,minmax(0,1fr))}
+.exportar.tres button{font-size:.85rem;padding:6px 4px}
 .tri{display:flex;margin-top:6px}.tri span{flex:1;font-size:.8rem}.tri b{display:block;font-size:1.2rem}
 </style>
 </head>
@@ -128,16 +132,20 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <div id="fechat"></div>
 <div id="alertas" aria-live="polite"></div>
 <button id="guardar" class="ancho">Guardar lote</button>
-<button id="cancelar" class="alt ancho" hidden>Cancelar</button>
-<button id="venta" class="alt ancho">Etiqueta de cata (PDF)</button>
-<button id="analisis" class="alt ancho">Análisis de laboratorio (PDF)</button>
-<button id="otra" class="alt ancho">Volver a catar</button>
-<button id="borrar" class="rojo ancho">Eliminar lote</button>
+<div class="exportar">
+<button id="venta" type="button" class="alt">Etiqueta de cata<small>PDF</small></button>
+<button id="analisis" type="button" class="alt">Análisis de laboratorio<small>PDF</small></button>
+<button id="otra" type="button" class="alt">Volver a catar<small>+1 cata</small></button>
+<button id="cancelar" type="button" class="alt" hidden>Cancelar<small>✕</small></button>
+<button id="borrar" type="button" class="rojo">Eliminar lote</button>
+</div>
 </section>
 
 <section id="v-catas" hidden>
-<button id="enblanco" class="alt ancho" style="margin:0 0 10px">Plantilla en blanco (PDF)</button>
-<button id="cropbtn" class="alt ancho" style="margin:0 0 10px">Importar de Cropster</button>
+<div class="exportar dos" style="margin:0 0 10px">
+<button id="enblanco" type="button" class="alt">Plantilla en blanco<small>PDF</small></button>
+<button id="cropbtn" type="button" class="alt">Importar de Cropster<small>Excel</small></button>
+</div>
 <input id="cropfile" type="file" accept=".xls,.xlsx" hidden>
 <div id="crop" hidden></div>
 <input id="qc" type="search" placeholder="Buscar muestra por PP, PG o nombre" aria-label="Buscar muestra" autocomplete="off">
@@ -635,7 +643,7 @@ x.planillas.forEach((q,n)=>{const fl=linea('','planilla'),t=document.createEleme
 fl.append(t,boton('Editar','chico',()=>puntuar(q)),boton('Quitar','chico',async()=>{if(!confirm('¿Quitar este puntaje?'))return;try{if(q.espera){escribirCatas(leerCatas().filter(o=>o.k!==q.espera));await verCatas();return}await api('quitarPlanilla',{id:l.id,planilla:q.p});await verCatas()}catch(e){aviso(e.message)}}))});
 if(x.planillas.length)linea('Mediana: '+Number(x.mediana).toFixed(2)+' ('+x.planillas.length+(x.planillas.length===1?' puntaje)':' puntajes)'),'mediana');
 if(x.total>x.planillas.length)linea('Mediana del lote: '+Number(l.puntaje).toFixed(2)+' ('+x.total+' puntajes)','mediana');
-c.append(boton('Imprimir cata (PDF)','ancho',()=>planillaPDF([x])),boton('Añadir puntaje','alt ancho',()=>puntuar()),b);
+const fr=document.createElement('div');fr.className='exportar tres';b.classList.remove('ancho');fr.append(boton('Imprimir cata (PDF)','',()=>planillaPDF([x])),boton('Añadir puntaje','alt',()=>puntuar()),b);c.append(fr);
 // La primera cata es el ingreso del lote; solo se pueden quitar las repetidas.
 if(x.i||x.espera){const q=document.createElement('button');q.textContent='Quitar esta cata';q.className='alt ancho';
 q.onclick=async()=>{if(!confirm('¿Quitar esta cata?'))return;try{if(x.espera){escribirCatas(leerCatas().filter(o=>o.cid!==x.espera));await verCatas();return}await api('quitarCata',{id:l.id,i:x.i});await verCatas()}catch(e){aviso(e.message)}};c.append(q)}
