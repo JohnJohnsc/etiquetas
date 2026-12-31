@@ -70,6 +70,10 @@ input.mal{border:2px solid #b00020}
 .al{color:#b00020;font-weight:700;text-align:center;margin:8px 0}
 #cola{margin-bottom:12px;text-align:center;font-weight:700}
 #ficha{max-height:88vh;overflow:auto;width:min(92vw,400px)}
+.planilla{display:flex;gap:6px;align-items:center;margin-top:8px}.planilla span{flex:1;text-align:left;overflow-wrap:anywhere}
+button.chico{padding:6px 9px;font-size:.8rem;margin:0}
+.mediana{font-weight:700;font-size:1.1rem;text-align:center;margin-top:8px}
+#ficha-c select{width:100%}
 .tri{display:flex;margin-top:6px}.tri span{flex:1;font-size:.8rem}.tri b{display:block;font-size:1.2rem}
 </style>
 </head>
@@ -144,7 +148,8 @@ input.mal{border:2px solid #b00020}
 <button class="alt ancho" value="">Cancelar</button>
 </form></dialog>
 <dialog id="ficha"><form method="dialog"><p><b id="ficha-t"></b></p><div class="g" id="ficha-c"></div>
-<button class="ancho" value="ok">Guardar cata</button><button class="alt ancho" value="sin" id="ficha-sin">Guardar sin puntaje</button><button class="alt ancho" value="" formnovalidate>Cancelar</button></form></dialog>
+<p id="ficha-total" class="mediana" aria-live="polite"></p>
+<button class="ancho" value="ok" id="ficha-ok">Guardar cata</button><button class="alt ancho" value="sin" id="ficha-sin">Guardar sin puntaje</button><button class="alt ancho" value="" formnovalidate>Cancelar</button></form></dialog>
 <nav>
 <button data-v="buscar" aria-current="page">Lotes</button>
 <button data-v="lote">Nuevo lote</button>
@@ -404,7 +409,7 @@ function fila(l){const t=l.datos,c=document.createElement('div');c.className='ca
 const k=document.createElement('input');k.type='checkbox';k.checked=elegidos.has(l.id);k.setAttribute('aria-label','Elegir lote '+l.n);k.onchange=()=>{k.checked?elegidos.set(l.id,l):elegidos.delete(l.id);pintarSeleccion()};
 const b=document.createElement('button');b.className='abrir';
 const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
-const m=document.createElement('small');m.textContent=['N° '+dos(l.n),t.finca,l.catas&&veces(l.catas),t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
+const m=document.createElement('small');m.textContent=['N° '+dos(l.n),t.finca,l.catas&&veces(l.catas),l.puntaje&&l.puntaje+' pts',t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
 b.append(s,m);b.onclick=()=>abrir(l);
 const a=document.createElement('div');a.className='acciones';
 [['Editar','alt',()=>abrir(l)],['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Eliminar','rojo',()=>eliminar(l)]].forEach(([x,cl,fn])=>{const n=document.createElement('button');n.textContent=x;n.className=cl;n.onclick=fn;a.append(n)});
@@ -456,14 +461,22 @@ $('venta').onclick=()=>delForm(etiquetas);
 $('analisis').onclick=()=>delForm(laboratorio);
 $('borrar').onclick=()=>eliminar({id:actual._id,n:actual._n,datos:original});
 // --- catas ---
-const FICHA=[['puntaje','Puntaje (0–100)',1],['aroma','Aroma'],['sabor','Sabor'],['acidez','Acidez'],['cuerpo','Cuerpo'],['catador','Catador',1],['comentario','Comentario',1]];
-const F_=Object.fromEntries(FICHA.map(([k,t,full])=>{const l=document.createElement('label'),n=document.createElement('input');l.textContent=t;if(full)l.className='full';
-if(k==='puntaje'){n.type='number';n.min=0;n.max=100;n.step='any';n.inputMode='decimal'}else n.maxLength=200;l.append(n);$('ficha-c').append(l);return[k,n]}));
-const textoFicha=f=>FICHA.filter(([k])=>f?.[k]).map(([k,t])=>k==='puntaje'?f[k]+' pts':k==='comentario'?f[k]:t+': '+f[k]).join(' · ');
+// Planilla SCAA: el total se calcula solo.
+const ATRIB=[['aroma','Fragancia / Aroma'],['sabor','Sabor'],['regusto','Sabor residual'],['acidez','Acidez'],['cuerpo','Cuerpo'],['balance','Balance'],['general','Puntaje catador']];
+const PORTAZA=[['uniformidad','Uniformidad (tazas bien)',5],['limpia','Limpias (tazas bien)',5],['dulzor','Dulzor (tazas bien)',5],['leves','Tazas con defecto leve (−2)',0],['graves','Tazas con rechazo (−4)',0]];
+const CAMPOSF=[...ATRIB.map(x=>x[0]),...PORTAZA.map(x=>x[0]),'catador','comentario'],F_={};
+function campoF(k,t,n,full){const l=document.createElement('label');l.textContent=t;if(full)l.className='full';l.append(n);$('ficha-c').append(l);F_[k]=n;n.onchange=totalF}
+const opcion=(sel,v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.append(o)};
+ATRIB.forEach(([k,t])=>{const n=document.createElement('select');opcion(n,'','—');for(let v=10;v>=6;v-=.25)opcion(n,v,v.toFixed(2));campoF(k,t,n,k==='general')});
+PORTAZA.forEach(([k,t,d])=>{const n=document.createElement('select');for(let v=0;v<=5;v++)opcion(n,v,d?v+' de 5':v+' tazas');campoF(k,t,n)});
+['catador','comentario'].forEach(k=>{const n=document.createElement('input');n.maxLength=200;campoF(k,k==='catador'?'Catador':'Comentario',n,true)});
+const totalDe=()=>ATRIB.some(([k])=>!F_[k].value)?null:ATRIB.reduce((a,[k])=>a+Number(F_[k].value),0)+2*(Number(F_.uniformidad.value)+Number(F_.limpia.value)+Number(F_.dulzor.value)-Number(F_.leves.value))-4*Number(F_.graves.value);
+function totalF(){const v=totalDe(),n=ATRIB.filter(([k])=>!F_[k].value).length;$('ficha-total').textContent=v===null?'Faltan '+n+' de 7 puntos':'Total: '+Math.max(0,v).toFixed(2)}
 function pedirFicha(titulo,previa,nueva){const g=$('ficha');$('ficha-t').textContent=titulo;$('ficha-sin').hidden=!nueva;
-FICHA.forEach(([k])=>F_[k].value=previa?.[k]||'');g.returnValue='';
-return new Promise(ok=>{g.onclose=()=>ok(g.returnValue==='ok'?Object.fromEntries(FICHA.map(([k])=>[k,F_[k].value.trim()])):g.returnValue==='sin'?{}:null);
-$('ficha-sin').setAttribute('formnovalidate','');g.showModal()})}
+CAMPOSF.forEach(k=>F_[k].value=previa?.[k]??(PORTAZA.find(x=>x[0]===k)?.[2]??''));totalF();g.returnValue='';
+return new Promise(ok=>{g.onclose=()=>ok(g.returnValue==='ok'?Object.fromEntries(CAMPOSF.map(k=>[k,F_[k].value.trim()])):g.returnValue==='sin'?{comentario:F_.comentario.value.trim()}:null);
+g.showModal();g.scrollTop=0})}
+$('ficha-ok').onclick=e=>{if(totalDe()===null){e.preventDefault();aviso('Faltan puntos en la planilla.');$('ficha-total').scrollIntoView({block:'nearest'})}};
 async function catar(id){const ficha=await pedirFicha('Volver a catar',{},true);if(!ficha)return null;
 const j=await api('catar',{id,ficha});aviso('Cata registrada. '+veces(j.catas)+'.');return j}
 function tarjetaCata(x){const l=x.lote,t=l.datos,c=document.createElement('div');c.className='carta';
@@ -472,9 +485,15 @@ const m=document.createElement('div');m.textContent=['N° '+dos(l.n),t.pp&&'PP '
 const v=document.createElement('div');v.className='big';v.textContent=veces(x.vez);
 const b=document.createElement('button');b.textContent='Volver a catar';b.className='ancho';
 b.onclick=async()=>{b.disabled=true;try{if(await catar(l.id))await verCatas()}catch(e){aviso(e.message)}b.disabled=false};
-c.append(s,m,v);const tf=textoFicha(x.ficha);if(tf){const p=document.createElement('div');p.textContent=tf;c.append(p)}c.append(b);
-const pf=document.createElement('button');pf.textContent=tf?'Cambiar puntaje y notas':'Puntaje y notas';pf.className='alt ancho';
-pf.onclick=async()=>{const ficha=await pedirFicha(veces(x.vez)+' · '+s.textContent,x.ficha,false);if(!ficha)return;try{await api('puntuar',{id:l.id,i:x.i,ficha});await verCatas();aviso('Notas guardadas.')}catch(e){aviso(e.message)}};c.append(pf);
+c.append(s,m,v);
+const titulo=veces(x.vez)+' · '+s.textContent,boton=(t,clase,f)=>{const n=document.createElement('button');n.type='button';n.textContent=t;n.className=clase;n.onclick=f;return n};
+const linea=(t,clase)=>{const n=document.createElement('div');n.textContent=t;if(clase)n.className=clase;c.append(n);return n};
+const puntuar=async(previa)=>{const ficha=await pedirFicha(titulo,previa,false);if(!ficha)return;try{await api('puntuar',{id:l.id,i:x.i,planilla:previa?.p,ficha});await verCatas();aviso('Puntaje guardado.')}catch(e){aviso(e.message)}};
+x.planillas.forEach((q,n)=>{const fl=linea('','planilla'),t=document.createElement('span');t.textContent=(q.catador||'Catador '+(n+1))+': '+Number(q.puntaje).toFixed(2)+(q.comentario?' · '+q.comentario:'');
+fl.append(t,boton('Editar','chico',()=>puntuar(q)),boton('Quitar','chico',async()=>{if(!confirm('¿Quitar este puntaje?'))return;try{await api('quitarPlanilla',{id:l.id,planilla:q.p});await verCatas()}catch(e){aviso(e.message)}}))});
+if(x.planillas.length)linea('Mediana: '+Number(x.mediana).toFixed(2)+' ('+x.planillas.length+(x.planillas.length===1?' puntaje)':' puntajes)'),'mediana');
+if(x.total>x.planillas.length)linea('Mediana del lote: '+Number(l.puntaje).toFixed(2)+' ('+x.total+' puntajes)','mediana');
+c.append(boton('Añadir puntaje','alt ancho',()=>puntuar()),b);
 // La primera cata es el ingreso del lote; solo se pueden quitar las repetidas.
 if(x.i){const q=document.createElement('button');q.textContent='Quitar esta cata';q.className='alt ancho';
 q.onclick=async()=>{if(!confirm('¿Quitar esta cata?'))return;try{await api('quitarCata',{id:l.id,i:x.i});await verCatas()}catch(e){aviso(e.message)}};c.append(q)}
