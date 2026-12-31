@@ -156,7 +156,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 </section>
 
 <section id="v-porcatar" hidden>
-<h2 id="porcatar-total">Por catar hoy</h2>
+<h2 id="porcatar-total">Lotes por catar</h2>
 <div class="exportar tres" style="margin:0 0 10px">
 <button id="porcatar-todos" type="button" class="alt">Elegir todos<small id="porcatar-cuantos"></small></button>
 <button id="porcatar-imprimir" type="button" disabled>Imprimir etiqueta de cata<small>PDF</small></button>
@@ -385,18 +385,20 @@ const box=$(pre);box.textContent='';lista.forEach(l=>{const t=l.datos,b=document
 [[l.n?'N° '+numL(l.n,l.anio):'Sin enviar',t.pp&&'PP '+t.pp].filter(Boolean).join(' · '),conFecha&&l.creado?nombreDia(l.creado):''].filter(Boolean).forEach(x=>{const e=document.createElement('small');e.textContent=x;b.append(e)});
 b.onclick=()=>{marcados.has(l.id)?marcados.delete(l.id):marcados.set(l.id,l);marcar()};box.append(b)});
 if(!lista.length)box.textContent=vacio;marcar()}}}
-const hoyAnadidos=rejillaLotes('anadidos','Hoy todavía no se ha añadido ningún lote.'),pendientesCata=rejillaLotes('porcatar','No hay lotes de hoy por catar.');
+const hoyAnadidos=rejillaLotes('anadidos','Hoy todavía no se ha añadido ningún lote.'),pendientesCata=rejillaLotes('porcatar','No hay lotes por catar.');
 const masNuevos=()=>lotesLocales().sort((a,b)=>(b.creado||0)-(a.creado||0));
 let turnoAnadidos=0,turnoPorCatar=0,topePorCatar=30;
 async function pintarAnadidos(){const n=++turnoAnadidos,desdeHoy=new Date().setHours(0,0,0,0),esDeHoy=l=>l.creado>=desdeHoy;let lista=[],hayMas=true;
 // Vienen del más nuevo al más antiguo: se piden hasta llegar a uno de un día anterior.
 while(hayMas&&lista.every(esDeHoy)){const j=await api('recientes',{desde:lista.length}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;lista=[];return{lotes:masNuevos(),hayMas:false}});if(n!==turnoAnadidos)return;lista=lista.concat(j.lotes);hayMas=j.hayMas}
 const deHoy=lista.filter(esDeHoy);$('anadidos-total').textContent='Lotes añadidos hoy: '+deHoy.length;hoyAnadidos.pintar(deHoy)}
-async function pintarPorCatar(){const n=++turnoPorCatar,ini=new Date().setHours(0,0,0,0);let lista=[],total=0,hayMas=true;
-while(hayMas&&lista.length<topePorCatar){const j=await api('porcatar',{desde:lista.length,ini}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;lista=[];const l=masNuevos().filter(x=>!x.fuera&&x.creado>=ini);return{lotes:l,total:l.length,hayMas:false}});if(n!==turnoPorCatar)return;lista=lista.concat(j.lotes);total=j.total;hayMas=j.hayMas}
+// La lista empezó el 31-12-2026: desde ese día los lotes se van sumando.
+const INICIO_POR_CATAR=1798693200000;
+async function pintarPorCatar(){const n=++turnoPorCatar;let lista=[],total=0,hayMas=true;
+while(hayMas&&lista.length<topePorCatar){const j=await api('porcatar',{desde:lista.length}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;lista=[];const l=masNuevos().filter(x=>!x.fuera&&x.creado>=INICIO_POR_CATAR);return{lotes:l,total:l.length,hayMas:false}});if(n!==turnoPorCatar)return;lista=lista.concat(j.lotes);total=j.total;hayMas=j.hayMas}
 // Lo quitado sin internet ya no sale, aunque todavía no se haya enviado.
 const quitados=new Set(leerQuitados().flatMap(x=>x.ids)),quedan=lista.filter(l=>!quitados.has(l.id));total-=lista.length-quedan.length;
-$('porcatar-total').textContent='Por catar hoy: '+total;$('masporcatar').hidden=!hayMas;pendientesCata.pintar(quedan,true)}
+$('porcatar-total').textContent='Lotes por catar: '+total;$('masporcatar').hidden=!hayMas;pendientesCata.pintar(quedan,true)}
 $('masporcatar').onclick=()=>{topePorCatar+=30;pintarPorCatar().catch(e=>aviso(e.message))};
 // En "Por catar" los lotes se quedan hasta quitarlos a mano; sin internet queda en espera en el teléfono.
 const leerQuitados=()=>{try{return JSON.parse(localStorage.getItem('quitados'))||[]}catch(e){return[]}};
