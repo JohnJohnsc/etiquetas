@@ -471,7 +471,7 @@ for(const[nombre,texto]of archivos){const n=enc.encode(nombre),d=enc.encode(text
 partes.push(new Uint8Array([...u32(0x04034b50),...com]),n,d);indice.push(new Uint8Array([...u32(0x02014b50),...u16(20),...com,...u16(0),...u16(0),...u16(0),...u32(0),...u32(pos)]),n);pos+=30+n.length+d.length}
 const tam=indice.reduce((a,x)=>a+x.length,0);
 return new Blob([...partes,...indice,new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(archivos.length),...u16(archivos.length),...u32(tam),...u32(pos),...u16(0)])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
-const COLUMNAS=[['LOTE',7],['PP',9],['PG',9],['NOMBRE',28],['FINCA',24],['VARIEDAD',15],['PROCESO',13],['PERGAMINO / BELLOTA',14],['CANTIDAD (lb)',13],['VERDE APROX. (lb)',13],['MERMA (%)',11],['HUMEDAD (%)',11],['DENSIDAD (KG/HL)',13],['VECES CATADO',10],['PUNTAJE',10]];
+const COLUMNAS=[['N°',7],['PP',9],['PG',9],['NOMBRE',28],['FINCA',24],['VARIEDAD',15],['PROCESO',13],['PERGAMINO / BELLOTA',14],['CANTIDAD (lb)',13],['VERDE APROX. (lb)',13],['MERMA (%)',11],['HUMEDAD (%)',11],['DENSIDAD (KG/HL)',13],['VECES CATADO',10],['PUNTAJE',10]];
 function filaExcel(l){const t=l.datos,n=k=>{const v=num(String(t[k]||'').replace('%',''));return isNaN(v)?null:v},txt=v=>v||'';
 const m=n('muestra'),v=n('pilado'),lb=n('lote');let o=n('oro');if(o===null&&v!==null)o=v-['malla','mano','densi'].reduce((a,k)=>a+(n(k)||0),0);
 const vale=m>0&&v!==null&&v<=m&&o>=0&&o<=v,dec=(x,s)=>x===null?'':{v:x,s};
