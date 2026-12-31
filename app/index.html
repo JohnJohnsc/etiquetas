@@ -153,7 +153,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <h2 id="anadidos-total">Lotes añadidos hoy</h2>
 <div id="anadidos" class="anadidos" role="group" aria-label="Lotes añadidos"></div>
 <div class="exportar dos">
-<button id="anadidos-todos" type="button" class="alt">Elegir todos<small id="anadidos-cuantos"></small></button>
+<button id="anadidos-todos" type="button" class="alt">Seleccionar todo<small id="anadidos-cuantos"></small></button>
 <button id="anadidos-imprimir" type="button" disabled>Imprimir etiqueta de cata<small>PDF</small></button>
 </div>
 </section>
@@ -161,7 +161,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <section id="v-porcatar" hidden>
 <h2 id="porcatar-total">Lotes por catar</h2>
 <div class="exportar tres" style="margin:0 0 10px">
-<button id="porcatar-todos" type="button" class="alt">Elegir todos<small id="porcatar-cuantos"></small></button>
+<button id="porcatar-todos" type="button" class="alt">Seleccionar todo<small id="porcatar-cuantos"></small></button>
 <button id="porcatar-imprimir" type="button" disabled>Imprimir etiqueta de cata<small>PDF</small></button>
 <button id="porcatar-quitar" type="button" class="rojo" disabled>Quitar de la lista<small>no borra el lote</small></button>
 </div>
@@ -380,7 +380,7 @@ c.append(t,a);c.hidden=false}
 // Cuadros de lotes para elegir e imprimir su etiqueta de cata.
 function rejillaLotes(pre,vacio){const marcados=new Map();let lista=[];
 const marcar=()=>{[...$(pre).children].forEach(b=>b.setAttribute('aria-pressed',marcados.has(b.dataset.id)));const c=marcados.size;
-$(pre+'-cuantos').textContent=c+(c===1?' elegido':' elegidos');$(pre+'-imprimir').disabled=!c;if($(pre+'-quitar'))$(pre+'-quitar').disabled=!c;$(pre+'-todos').firstChild.textContent=c&&lista.every(l=>marcados.has(l.id))?'Quitar selección':'Elegir todos'};
+$(pre+'-cuantos').textContent='Seleccionados: '+c;$(pre+'-imprimir').disabled=!c;if($(pre+'-quitar'))$(pre+'-quitar').disabled=!c;$(pre+'-todos').firstChild.textContent=c&&lista.every(l=>marcados.has(l.id))?'Quitar selección':'Seleccionar todo'};
 $(pre+'-todos').onclick=()=>{if(marcados.size&&lista.every(l=>marcados.has(l.id)))marcados.clear();else lista.forEach(l=>marcados.set(l.id,l));marcar()};
 $(pre+'-imprimir').onclick=()=>etiquetas([...marcados.values()].sort((a,b)=>(a.creado||0)-(b.creado||0)));
 return{marcados,pintar(items,conFecha){lista=items;const ids=new Set(lista.map(l=>l.id));[...marcados.keys()].forEach(k=>{if(!ids.has(k))marcados.delete(k)});lista.forEach(l=>{if(marcados.has(l.id))marcados.set(l.id,l)});
@@ -587,7 +587,7 @@ function bajarExcel(lotes,nombre){const u=URL.createObjectURL(libro(lotes)),a=do
 
 // --- búsqueda ---
 const elegidos=new Map();let vistos=[],turno=0;
-function pintarSeleccion(){$('seleccion').hidden=!elegidos.size;$('cuantos').textContent=elegidos.size+(elegidos.size===1?' lote elegido':' lotes elegidos');rotuloTodos()}
+function pintarSeleccion(){$('seleccion').hidden=!elegidos.size;$('cuantos').textContent='Seleccionados: '+elegidos.size;rotuloTodos()}
 const enOrden=()=>[...elegidos.values()].sort(porNumero);
 function fila(l){const t=l.datos,c=document.createElement('div');c.className='carta lote';
 const k=document.createElement('input');k.type='checkbox';k.checked=elegidos.has(l.id);k.setAttribute('aria-label','Elegir lote '+l.n);k.onchange=()=>{k.checked?elegidos.set(l.id,l):elegidos.delete(l.id);pintarSeleccion()};
