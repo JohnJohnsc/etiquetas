@@ -100,8 +100,9 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 #porcatar-imprimir:disabled,#porcatar-quitar:disabled{opacity:.4}
 @media(min-width:620px){.anadidos{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #anadidos-imprimir:disabled{opacity:.4}
-/* Sin los botones "Quitar filtros" ni "Elegir los que se ven". */
-#sinfiltro,#todos{display:none!important}
+/* Sin el botón "Quitar filtros". */
+#sinfiltro{display:none!important}
+#todos{background:#fff;border:1px solid #000;font-weight:700;min-height:56px}
 .tri{display:flex;margin-top:6px}.tri span{flex:1;font-size:.8rem}.tri b{display:block;font-size:1.2rem}
 </style>
 </head>
@@ -128,7 +129,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 </div>
 </div>
 <h2 id="titulo">Lotes</h2>
-<button id="todos" class="alt ancho" style="margin:0 0 10px">Elegir los que se ven</button>
+<button id="todos" class="alt ancho" style="margin:0 0 10px">Seleccionar todo</button>
 <div id="lista"></div>
 <button id="mas" class="alt ancho" hidden>Ver más</button>
 </section>
@@ -586,7 +587,7 @@ function bajarExcel(lotes,nombre){const u=URL.createObjectURL(libro(lotes)),a=do
 
 // --- búsqueda ---
 const elegidos=new Map();let vistos=[],turno=0;
-function pintarSeleccion(){$('seleccion').hidden=!elegidos.size;$('cuantos').textContent=elegidos.size+(elegidos.size===1?' lote elegido':' lotes elegidos')}
+function pintarSeleccion(){$('seleccion').hidden=!elegidos.size;$('cuantos').textContent=elegidos.size+(elegidos.size===1?' lote elegido':' lotes elegidos');rotuloTodos()}
 const enOrden=()=>[...elegidos.values()].sort(porNumero);
 function fila(l){const t=l.datos,c=document.createElement('div');c.className='carta lote';
 const k=document.createElement('input');k.type='checkbox';k.checked=elegidos.has(l.id);k.setAttribute('aria-label','Elegir lote '+l.n);k.onchange=()=>{k.checked?elegidos.set(l.id,l):elegidos.delete(l.id);pintarSeleccion()};
@@ -637,14 +638,19 @@ const elegido=!!(q||filtrando);const hayLotes=j.lotes.length>0;if(!elegido)j.lot
 $('todos').hidden=!j.lotes.length&&!mas;vistos=mas?vistos.concat(j.lotes):j.lotes;
 const box=$('lista');if(!mas)box.textContent='';j.lotes.forEach(l=>box.append(fila(l)));
 if(!vistos.length)box.textContent=elegido?'No se encontró ningún lote.':!hayLotes?'Todavía no hay lotes. Toca “Registro de lotes”.':'';
-$('titulo').textContent=filtrando?j.total+(j.total===1?' lote':' lotes'):q?'Resultados':'Lotes';$('mas').hidden=!elegido||!j.hayMas;
+$('titulo').textContent=filtrando?j.total+(j.total===1?' lote':' lotes'):q?'Resultados':'Lotes';$('mas').hidden=!elegido||!j.hayMas;rotuloTodos();
 if(!j.sinRed){$('panel').hidden=j.rol!=='admin';$('entrar').hidden=j.rol==='admin'}}
 let espera;$('q').oninput=()=>{clearTimeout(espera);if($('q').value.trim().toLowerCase()==='#admin'){$('q').value='';abrirAdmin();return}espera=setTimeout(()=>buscar().catch(e=>aviso(e.message)),450)};
 $('mas').onclick=()=>buscar(true).catch(e=>aviso(e.message));
 $('excel').onclick=async()=>{try{const ids=enOrden().map(l=>l.id),j=await api('lotes',{ids}).catch(e=>{if(e.message!==SINRED)throw e;return{lotes:enOrden()}});// Si todos los elegidos son de una finca filtrada, el Excel usa la misma numeración que se ve.
 const e=enOrden();if(e.every(l=>l.nf&&l.datos.finca===e[0].datos.finca)){const m=new Map(e.map(l=>[l.id,l.nf]));j.lotes=j.lotes.map(l=>({...l,n:m.get(l.id)}))}
 bajarExcel(j.lotes,'lotes-garrido-'+hoy()+'.xlsx');api('exportar',{ids,tipo:'Excel'}).catch(()=>{})}catch(e){aviso(e.message)}};
-$('todos').onclick=()=>{vistos.forEach(l=>elegidos.set(l.id,l));$('lista').querySelectorAll('input[type=checkbox]').forEach(k=>k.checked=true);pintarSeleccion()};
+function todoMarcado(){return vistos.length&&$('mas').hidden&&vistos.every(l=>elegidos.has(l.id))}
+function rotuloTodos(){$('todos').textContent=todoMarcado()?'Quitar selección':'Seleccionar todo'}
+$('todos').onclick=async()=>{const b=$('todos');b.disabled=true;try{if(todoMarcado())vistos.forEach(l=>elegidos.delete(l.id));
+else{let antes=-1;while(!$('mas').hidden&&vistos.length>antes){antes=vistos.length;await buscar(true)} // primero se cargan todos los de la variedad
+vistos.forEach(l=>elegidos.set(l.id,l))}
+$('lista').querySelectorAll('.lote').forEach((c,i)=>c.querySelector('input[type=checkbox]').checked=elegidos.has(vistos[i].id));pintarSeleccion()}catch(e){aviso(e.message)}b.disabled=false};
 $('verfinca').onclick=async()=>{const box=$('porfinca');if(!box.hidden){box.hidden=true;$('verfinca').textContent='Resumen por finca';return}
 try{const j=await api('resumen'),n=x=>x.toLocaleString('es-PA',{maximumFractionDigits:0});box.textContent='';
 (j.anios||[]).forEach(([a,c])=>{const d=document.createElement('div'),b=document.createElement('b');d.className='carta';b.textContent=c+(c===1?' lote ingresado en ':' lotes ingresados en ')+a;d.append(b);box.append(d)});
