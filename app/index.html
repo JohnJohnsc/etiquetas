@@ -90,6 +90,9 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 .exportar.dos{grid-template-columns:repeat(2,minmax(0,1fr))}
 .exportar.tres{grid-template-columns:repeat(3,minmax(0,1fr))}
 .exportar.tres button{font-size:.85rem;padding:6px 4px}
+.fincas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.fincas .carta{margin:0;padding:10px 6px;text-align:center}
+.fincas .tri{flex-direction:column;gap:4px}
 .tri{display:flex;margin-top:6px}.tri span{flex:1;font-size:.8rem}.tri b{display:block;font-size:1.2rem}
 </style>
 </head>
@@ -152,12 +155,14 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 </section>
 
 <section id="v-dia" hidden>
-<label>Día<input id="dia" type="date"></label>
-<div class="acciones" style="margin-top:8px"><button id="antes" class="alt">Día anterior</button><button id="despues" class="alt">Día siguiente</button></div>
+<div id="dias-hist"></div>
+<button id="masdias" class="alt ancho" hidden>Ver días anteriores</button>
+<div id="deldia" hidden>
 <h2 id="resumen">Historial</h2>
 <button id="diaventa" class="ancho" hidden>Etiquetas de cata del día (PDF)</button>
 <button id="dialab" class="alt ancho" hidden>Análisis del día (PDF)</button>
 <div id="listadia" style="margin-top:12px"></div>
+</div>
 </section>
 
 <section id="v-admin" hidden>
@@ -165,7 +170,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <form id="entrar" class="carta"><label>Clave<input id="clave" type="password" autocomplete="current-password" required></label><button class="ancho">Entrar</button></form>
 <div id="panel" hidden><button id="salir" class="alt ancho">Salir</button>
 <h2>Respaldo</h2><button id="todoexcel" class="ancho">Descargar todo en Excel</button>
-<h2>Papelera</h2><button id="verpapelera" class="alt ancho">Ver lotes eliminados</button><div id="papelera" style="margin-top:10px"></div><h2>Registro de movimientos</h2><div id="registro"></div><button id="maslog" class="alt ancho" hidden>Ver más</button></div>
+<h2>Papelera</h2><button id="verpapelera" class="alt ancho">Ver lotes eliminados</button><div id="papelera" style="margin-top:10px"></div><h2>Registro de movimientos</h2><div id="registro"></div><button id="maslog" class="alt ancho" hidden>Ver días anteriores</button></div>
 </section>
 </main>
 <div id="aviso" role="status"></div>
@@ -369,7 +374,7 @@ if(elegidos.has(j.id))elegidos.set(j.id,j);
 buscar().catch(()=>{});return true}
 async function eliminar(l){
 if(!confirm('¿Eliminar '+(l.datos.nombre||l.datos.variedad||'este lote')+'? Se quita para todos.'))return;
-try{await api('borrar',{id:l.id});elegidos.delete(l.id);if(actual._id===l.id){actual={};original={};ver('buscar')}pintarSeleccion();await cargarOpciones();await buscar();if(!$('v-dia').hidden)await verDia();aviso('Lote eliminado.')}catch(e){aviso(e.message)}}
+try{await api('borrar',{id:l.id});elegidos.delete(l.id);if(actual._id===l.id){actual={};original={};ver('buscar')}pintarSeleccion();await cargarOpciones();await buscar();if(!$('v-dia').hidden)await verDias();aviso('Lote eliminado.')}catch(e){aviso(e.message)}}
 // --- PDF ---
 function bajar(d,nombre){const u=URL.createObjectURL(d.output('blob')),a=document.createElement('a');a.href=u;a.download=nombre;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
 function etiquetas(lotes){if(!lotes.length)return;
@@ -578,8 +583,9 @@ $('todos').onclick=()=>{vistos.forEach(l=>elegidos.set(l.id,l));$('lista').query
 $('verfinca').onclick=async()=>{const box=$('porfinca');if(!box.hidden){box.hidden=true;$('verfinca').textContent='Resumen por finca';return}
 try{const j=await api('resumen'),n=x=>x.toLocaleString('es-PA',{maximumFractionDigits:0});box.textContent='';
 (j.anios||[]).forEach(([a,c])=>{const d=document.createElement('div'),b=document.createElement('b');d.className='carta';b.textContent=c+(c===1?' lote ingresado en ':' lotes ingresados en ')+a;d.append(b);box.append(d)});
+const g=document.createElement('div');g.className='fincas';box.append(g);
 j.fincas.forEach(r=>{const d=document.createElement('div'),b=document.createElement('b'),t=document.createElement('div');d.className='carta';b.textContent=r.finca;t.className='tri';
-[[r.lotes,r.lotes===1?'lote':'lotes'],[n(r.lb),'lb perg./bellota'],[n(r.oroLb),'lb verde aprox.']].forEach(([v,e])=>{const sp=document.createElement('span'),g=document.createElement('b');g.textContent=v;sp.append(g,e);t.append(sp)});d.append(b,t);box.append(d)});
+[[r.lotes,r.lotes===1?'lote':'lotes'],[n(r.lb),'lb perg./bellota'],[n(r.oroLb),'lb verde aprox.']].forEach(([v,e])=>{const sp=document.createElement('span'),g=document.createElement('b');g.textContent=v;sp.append(g,e);t.append(sp)});d.append(b,t);g.append(d)});
 if(!j.fincas.length)box.textContent='Todavía no hay lotes.';box.hidden=false;$('verfinca').textContent='Ocultar resumen'}catch(e){aviso(e.message)}};
 $('todoexcel').onclick=async()=>{const b=$('todoexcel');b.disabled=true;try{let todo=[],mas=true;while(mas){const j=await api('todo',{desde:todo.length});todo=todo.concat(j.lotes);mas=j.hayMas;b.textContent='Descargando… '+todo.length}
 bajarExcel(todo,'respaldo-garrido-'+hoy()+'.xlsx')}catch(e){aviso(e.message)}b.textContent='Descargar todo en Excel';b.disabled=false};
@@ -648,6 +654,10 @@ q.onclick=async()=>{if(!confirm('¿Quitar esta cata?'))return;try{if(x.espera){e
 return c}
 const nombreDia=x=>{const d=new Date(x),hoyD=new Date(),ayer=new Date(hoyD.getFullYear(),hoyD.getMonth(),hoyD.getDate()-1),igual=o=>d.toDateString()===o.toDateString();
 return(igual(hoyD)?'Hoy':igual(ayer)?'Ayer':d.toLocaleDateString('es-PA',{weekday:'long'}))+' '+cuando(x).slice(0,10)};
+function cuadroDia(d,lineas,alTocar){const b=document.createElement('button'),corte=d.lastIndexOf(' ');b.type='button';b.dataset.dia=d;b.textContent=corte>0?d.slice(0,corte):'';
+[d.slice(corte+1),...lineas].forEach(t=>{const e=document.createElement('small');e.textContent=t;e.style.whiteSpace='nowrap';b.append(e)});b.onclick=alTocar;return b}
+const rejilla=()=>{const g=document.createElement('div');g.className='casillas';g.setAttribute('role','group');g.setAttribute('aria-label','Días');return g};
+const marcar=(g,d)=>[...g.children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.dia===d));
 let turnoCatas=0,esperaCatas,diasPedidos=6,diaElegido='';
 // Cada día es un cuadro; al tocarlo salen sus muestras abajo y al tocarlo otra vez se cierran.
 async function verCatas(mas){const q=$('qc').value.trim(),n=++turnoCatas;if(mas)diasPedidos+=6;
@@ -662,8 +672,7 @@ function pintar(){abajo.textContent='';[...grid.children].forEach(b=>b.setAttrib
 (diaElegido&&dias.includes(diaElegido)?[diaElegido]:q?dias:[]).forEach(d=>{const h=document.createElement('h2');h.textContent=d;abajo.append(h);
 const con=delDia(d).filter(y=>y.planillas.length);if(con.length){const t=document.createElement('button');t.type='button';t.className='alt ancho';t.textContent='Imprimir las catas de este día';t.style.margin='0 0 10px';t.onclick=()=>planillaPDF(con);abajo.append(t)}
 delDia(d).forEach(x=>abajo.append(tarjetaCata(x)))})}
-dias.forEach(d=>{const b=document.createElement('button'),e=document.createElement('small'),c=delDia(d).length;b.type='button';b.dataset.dia=d;const corte=d.lastIndexOf(' '),f=document.createElement('small');b.textContent=corte>0?d.slice(0,corte):'';f.textContent=d.slice(corte+1);f.style.whiteSpace='nowrap';e.textContent=c+(c===1?' muestra':' muestras');b.append(f,e);
-b.onclick=()=>{diaElegido=diaElegido===d?'':d;pintar()};grid.append(b)});
+dias.forEach(d=>{const c=delDia(d).length;grid.append(cuadroDia(d,[c+(c===1?' muestra':' muestras')],()=>{diaElegido=diaElegido===d?'':d;pintar()}))});
 box.textContent='';box.append(grid,abajo);pintar();
 if(!dias.length)box.textContent=q?'No se encontró ninguna muestra.':'Todavía no hay muestras.';$('mascatas').hidden=!hayMas}
 $('qc').oninput=()=>{clearTimeout(esperaCatas);esperaCatas=setTimeout(()=>verCatas().catch(e=>aviso(e.message)),450)};
@@ -718,9 +727,15 @@ const l=leerCrop(),vistas=new Set(l.map(x=>JSON.stringify(x)));guardarCrop(l.con
 
 // --- historial por día ---
 let delDia=[],turnoDia=0;
-$('dia').value=hoy();
+let diaHist='',diasHist=12;
 const hora=x=>cuando(x).slice(11);
-async function verDia(){const v=$('dia').value||hoy(),n=++turnoDia,[a,m,d]=v.split('-').map(Number);
+async function verDias(){const j=await api('dias',{off:new Date().getTimezoneOffset()*60000,tope:diasHist}),box=$('dias-hist'),g=rejilla();
+let elegido=false;j.dias.forEach(([num,lotes,catas])=>{const u=new Date(num*864e5),f=new Date(u.getUTCFullYear(),u.getUTCMonth(),u.getUTCDate()),v=f.toLocaleDateString('en-CA'),total=lotes+catas;
+const b=cuadroDia(nombreDia(f.getTime()),[lotes+(lotes===1?' lote':' lotes'),total+(total===1?' cata':' catas')],()=>{diaHist=diaHist===v?'':v;marcar(g,diaHist);$('deldia').hidden=!diaHist;if(diaHist)verDia().catch(e=>aviso(e.message))});b.dataset.dia=v;elegido=elegido||v===diaHist;g.append(b)});
+box.textContent='';box.append(g);if(!j.dias.length)box.textContent='Todavía no hay movimientos.';$('masdias').hidden=!j.hayMas;
+if(!elegido)diaHist='';marcar(g,diaHist);$('deldia').hidden=!diaHist;if(diaHist)await verDia()}
+$('masdias').onclick=()=>{diasHist+=12;verDias().catch(e=>aviso(e.message))};
+async function verDia(){const v=diaHist||hoy(),n=++turnoDia,[a,m,d]=v.split('-').map(Number);
 const j=await api('dia',{ini:new Date(a,m-1,d).getTime(),fin:new Date(a,m-1,d+1).getTime()});if(n!==turnoDia)return;
 delDia=j.lotes;const box=$('listadia');box.textContent='';
 $('resumen').textContent=j.lotes.length+(j.lotes.length===1?' lote ingresado':' lotes ingresados')+' · '+(j.lotes.length+j.catas.length)+(j.lotes.length+j.catas.length===1?' cata':' catas');
@@ -729,18 +744,19 @@ j.lotes.forEach(l=>box.append(fila(l)));
 if(j.catas.length){const h=document.createElement('h2');h.textContent='Vueltos a catar';box.append(h);
 j.catas.forEach(c=>{const x=document.createElement('div');x.className='carta';x.textContent=hora(c.t)+' · N° '+numL(c.n,c.anio)+' · '+c.lote+(c.nota?' · '+c.nota:'');box.append(x)})}
 if(!j.lotes.length&&!j.catas.length)box.textContent='No hay movimientos este día.'}
-function moverDia(s){const[a,m,d]=($('dia').value||hoy()).split('-').map(Number);$('dia').value=new Date(a,m-1,d+s).toLocaleDateString('en-CA');verDia().catch(e=>aviso(e.message))}
-$('antes').onclick=()=>moverDia(-1);$('despues').onclick=()=>moverDia(1);
-$('dia').onchange=()=>verDia().catch(e=>aviso(e.message));
 $('diaventa').onclick=()=>etiquetas(delDia);
 $('dialab').onclick=()=>laboratorio(delDia);
 // --- administrador ---
-let vistosLog=0;
-async function registro(mas){const j=await api('historial',{desde:mas?vistosLog:0}),nom=Object.fromEntries(F.map(x=>[x[0],x[1]])),box=$('registro');
-if(!mas){box.textContent='';delete box.dataset.dia;vistosLog=0}vistosLog+=j.movimientos.length;
-j.movimientos.forEach(m=>{const di=cuando(m.t).slice(0,10);if(box.dataset.dia!==di){box.dataset.dia=di;const h=document.createElement('h2');h.textContent=di;box.append(h)}const d=document.createElement('div');d.className='carta';d.style.cssText='white-space:pre-line;overflow-wrap:anywhere';
-d.textContent=cuando(m.t)+'\n'+m.quien+' '+m.accion+': '+m.lote+m.cambios.map(([k,a,b])=>'\n'+(nom[k]||k)+': '+(a||'(vacío)')+' → '+(b||'(vacío)')).join('');box.append(d)});
-if(!vistosLog)box.textContent='Sin movimientos todavía.';$('maslog').hidden=!j.hayMas}
+let diasLog=6,diaLog='';
+async function registro(mas){if(mas)diasLog+=6;let movs=[],hayMas=true,dias=[];
+while(hayMas&&dias.length<=diasLog){const j=await api('historial',{desde:movs.length});movs=movs.concat(j.movimientos);hayMas=j.hayMas;dias=[...new Set(movs.map(m=>nombreDia(m.t)))]}
+if(hayMas)dias.pop();
+const nom=Object.fromEntries(F.map(x=>[x[0],x[1]])),box=$('registro'),g=rejilla(),abajo=document.createElement('div');
+function pintar(){marcar(g,diaLog);abajo.textContent='';if(!dias.includes(diaLog))return;const h=document.createElement('h2');h.textContent=diaLog;abajo.append(h);
+movs.filter(m=>nombreDia(m.t)===diaLog).forEach(m=>{const d=document.createElement('div');d.className='carta';d.style.cssText='white-space:pre-line;overflow-wrap:anywhere';
+d.textContent=cuando(m.t)+'\n'+m.quien+' '+m.accion+': '+m.lote+m.cambios.map(([k,a,b])=>'\n'+(nom[k]||k)+': '+(a||'(vacío)')+' → '+(b||'(vacío)')).join('');abajo.append(d)})}
+dias.forEach(d=>{const c=movs.filter(m=>nombreDia(m.t)===d).length;g.append(cuadroDia(d,[c+(c===1?' cambio':' cambios')],()=>{diaLog=diaLog===d?'':d;pintar()}))});
+box.textContent='';box.append(g,abajo);pintar();if(!movs.length)box.textContent='Sin movimientos todavía.';$('maslog').hidden=!hayMas}
 const olvidar=()=>{clave='';try{localStorage.removeItem('admin')}catch(e){}};
 $('entrar').onsubmit=async e=>{e.preventDefault();clave=$('clave').value;
 try{await registro();try{localStorage.setItem('admin',clave)}catch(e){}$('clave').value='';$('panel').hidden=false;$('entrar').hidden=true}catch(x){olvidar();aviso(x.message)}};
@@ -755,7 +771,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{const v=b.data
 if(v==='lote'){abrir(null);return}ver(v);
 if(v==='buscar')cargarOpciones().then(()=>buscar()).catch(e=>aviso(e.message));
 if(v==='catas')verCatas().catch(e=>aviso(e.message));
-if(v==='dia')verDia().catch(e=>aviso(e.message));
+if(v==='dia')verDias().catch(e=>aviso(e.message));
 if(v==='admin'&&clave)registro().catch(e=>aviso(e.message))});
 // Actualización automática: si hay una versión nueva se recarga sola, nunca con datos sin guardar.
 let version=null;
@@ -774,7 +790,7 @@ cargarOpciones().catch(()=>{});
 $('refrescar').onclick=async()=>{const b=$('refrescar');if(b.disabled)return;b.disabled=true;b.classList.add('girando');
 try{await api('opciones');await enviarCola();await enviarCatas();await sincronizarCrop();await bajarCopia();
 const r=await fetch('./',{cache:'no-store'});if(r.ok&&version!==null&&await r.text()!==version&&!sucio()&&!elegidos.size&&$('crop').hidden){location.reload();return}
-await cargarOpciones();await buscar();if(!$('v-catas').hidden)await verCatas();if(!$('v-dia').hidden)await verDia();if(!$('v-admin').hidden&&clave)await registro();
+await cargarOpciones();await buscar();if(!$('v-catas').hidden)await verCatas();if(!$('v-dia').hidden)await verDias();if(!$('v-admin').hidden&&clave)await registro();
 aviso('Actualizado.')}catch(e){aviso(e.message)}b.disabled=false;b.classList.remove('girando')};
 pintarCola();pintarEspera();const sincronizar=()=>enviarCola().then(enviarCatas).then(sincronizarCrop).then(bajarCopia);sincronizar();window.addEventListener('online',sincronizar);setInterval(sincronizar,30000);
 buscar().catch(e=>{if(clave&&e.message!==SINRED){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});

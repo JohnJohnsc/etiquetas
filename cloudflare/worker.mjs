@@ -237,6 +237,16 @@ export class Almacen extends DurableObject {
       });
     }
 
+    // Días con movimientos, para los cuadros del Historial.
+    if (p.accion === "dias") {
+      const off = Number(p.off) || 0, tope = Math.min(1000, Math.max(1, Math.floor(Number(p.tope) || 12)));
+      const dias = new Map(), poner = (f, i) => { const v = dias.get(f.dd) || [f.dd, 0, 0]; v[i] = f.c; dias.set(f.dd, v); };
+      this.filas("SELECT CAST((creado - ?) / 86400000 AS INTEGER) AS dd, count(*) AS c FROM lotes WHERE borrado IS NULL AND creado IS NOT NULL GROUP BY dd ORDER BY dd DESC LIMIT ?", off, tope + 1).forEach(f => poner(f, 1));
+      this.filas("SELECT CAST((c.t - ?) / 86400000 AS INTEGER) AS dd, count(*) AS c FROM catas c JOIN lotes l ON l.id = c.lote WHERE l.borrado IS NULL GROUP BY dd ORDER BY dd DESC LIMIT ?", off, tope + 1).forEach(f => poner(f, 2));
+      const todos = [...dias.values()].sort((a, b) => b[0] - a[0]);
+      return json({ dias: todos.slice(0, tope), hayMas: todos.length > tope });
+    }
+
     if (p.accion === "dia") {
       const ini = Number(p.ini) || 0, fin = Number(p.fin) || 0;
       const lotes = this.filas("SELECT * FROM lotes WHERE creado >= ? AND creado < ? AND borrado IS NULL ORDER BY num LIMIT 1000", ini, fin).map(f => this.salida(f));
