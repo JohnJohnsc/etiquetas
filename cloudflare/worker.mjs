@@ -46,6 +46,13 @@ const mediana = l => {
 };
 // El número de lote empieza en 01 cada año (hora de Panamá).
 const anioDe = t => new Date(t - 5 * 3600e3).getUTCFullYear();
+const VARIEDADES = ["EV", "EB", "SL-28", "PACAMARA", "CATUAI", "CRIOLLO", "RUMESUDAN", "MOKKA", "MOKKITA", "GEISHA"];
+// La casilla de cada lote sale de su variedad; si está vacía, se busca en el nombre.
+const REGLAS = [["MOKKITA", /\bmo(k|c|kk|cc)ita/], ["MOKKA", /\bmo(k|c|kk|cc|ch)a\b/], ["GEISHA", /\bge[i]?sha/], ["PACAMARA", /pacamara/], ["CATUAI", /catuai/], ["CRIOLLO", /criollo/], ["RUMESUDAN", /rume ?sudan/], ["SL-28", /\bsl ?28/], ["EV", /\bev\b|green ?(tip|type)/], ["EB", /\beb\b|brown ?(tip|type)/]];
+const casillaDe = d => {
+  const t = String(d.variedad || d.nombre || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ");
+  return REGLAS.find(([, r]) => r.test(t))?.[0] || "OTRAS";
+};
 const idValido = id => /^[a-z0-9-]{8,40}$/i.test(String(id));
 
 export class Almacen extends DurableObject {
@@ -167,7 +174,7 @@ export class Almacen extends DurableObject {
           d.finca ||= this.fincaDe(d.nombre) || "";
           if (porFinca) { const k = f.anio + "|" + limpio(d.finca).trim(); f.nf = cuenta[k] = (cuenta[k] || 0) + 1; }
           const texto = limpio([f.num, d.pp, d.pg, d.nombre, d.finca, d.variedad, d.proceso].filter(Boolean).join(" ")).match(/[a-z0-9]+/g) || [];
-          return filtros.every(([k, v]) => limpio(d[k] || "").trim() === v) && palabras.every(x => texto.some(t => t.startsWith(x)));
+          return filtros.every(([k, v]) => limpio(k === "variedad" ? casillaDe(d) : d[k] || "").trim() === v) && palabras.every(x => texto.some(t => t.startsWith(x)));
         });
         return json({ rol, fincas: this.fincas(), total: todos.length, lotes: todos.slice(desde, desde + POR_PAGINA).map(f => ({ ...this.salida(f), nf: f.nf })), hayMas: todos.length > desde + POR_PAGINA });
       }
@@ -196,12 +203,14 @@ export class Almacen extends DurableObject {
 
     if (p.accion === "opciones") {
       const valores = { finca: new Map(), variedad: new Map(), proceso: new Map() };
+      const conteo = {};
       for (const f of this.filas("SELECT datos FROM lotes WHERE borrado IS NULL")) {
         const d = JSON.parse(f.datos);
         d.finca ||= this.fincaDe(d.nombre) || "";
+        const c = casillaDe(d); conteo[c] = (conteo[c] || 0) + 1;
         for (const k in valores) { const v = String(d[k] || "").trim(); if (v) valores[k].set(limpio(v), v.toUpperCase()); }
       }
-      return json(Object.fromEntries(Object.entries(valores).map(([k, m]) => [k, [...m.values()].sort()])));
+      return json({ ...Object.fromEntries(Object.entries(valores).map(([k, m]) => [k, [...m.values()].sort()])), conteo });
     }
 
     // Pestaña Catas: cada cata (el ingreso es la primera), de la más reciente a la más antigua.
@@ -225,7 +234,7 @@ export class Almacen extends DurableObject {
 
     if (p.accion === "dia") {
       const ini = Number(p.ini) || 0, fin = Number(p.fin) || 0;
-      const lotes = this.filas("SELECT * FROM lotes WHERE creado >= ? AND creado < ? AND borrado IS NULL ORDER BY num LIMIT 200", ini, fin).map(f => this.salida(f));
+      const lotes = this.filas("SELECT * FROM lotes WHERE creado >= ? AND creado < ? AND borrado IS NULL ORDER BY num LIMIT 1000", ini, fin).map(f => this.salida(f));
       const catas = this.filas("SELECT c.i, c.lote AS id, c.t, c.nota, l.num AS n, l.anio, l.datos FROM catas c JOIN lotes l ON l.id = c.lote WHERE c.t >= ? AND c.t < ? AND l.borrado IS NULL ORDER BY c.t LIMIT 500", ini, fin)
         .map(c => ({ t: c.t, nota: c.nota || (m => m && m + " pts")(mediana(this.planillas(c.id).filter(q => q.cata === c.i).map(q => q.puntaje))), n: c.n, anio: c.anio, lote: nombreDe(JSON.parse(c.datos)) }));
       return json({ lotes, catas });
