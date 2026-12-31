@@ -146,9 +146,8 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <button id="cancelar" type="button" class="alt" hidden>Cancelar<small>✕</small></button>
 <button id="borrar" type="button" class="rojo">Eliminar lote</button>
 </div>
-<h2>Lotes añadidos</h2>
+<h2 id="anadidos-total">Lotes añadidos hoy</h2>
 <div id="anadidos" class="anadidos" role="group" aria-label="Lotes añadidos"></div>
-<button id="masanadidos" type="button" class="alt ancho" hidden>Ver más</button>
 <div class="exportar dos">
 <button id="anadidos-todos" type="button" class="alt">Elegir todos<small id="anadidos-cuantos"></small></button>
 <button id="anadidos-imprimir" type="button" disabled>Imprimir etiqueta de cata<small>PDF</small></button>
@@ -362,21 +361,22 @@ function mostrarUltimo(l){const c=$('ultimo');c.textContent='';const t=document.
 const a=document.createElement('div');a.className='acciones';a.style.marginTop='8px';
 [['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Abrir','alt',()=>abrir(l)]].forEach(([x,cl,fn])=>{const b=document.createElement('button');b.textContent=x;b.className=cl;b.onclick=fn;a.append(b)});
 c.append(t,a);c.hidden=false}
-// Lotes añadidos: del más nuevo al más antiguo, para elegir e imprimir su etiqueta de cata.
-const marcados=new Map();let anadidos=[],topeAnadidos=12,turnoAnadidos=0;
-async function pintarAnadidos(){const n=++turnoAnadidos;let lista=[],hayMas=true;
-while(hayMas&&lista.length<topeAnadidos){const j=await api('recientes',{desde:lista.length}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;lista=[];return{lotes:lotesLocales().sort((a,b)=>(b.creado||0)-(a.creado||0)).slice(0,topeAnadidos+1),hayMas:false}});if(n!==turnoAnadidos)return;lista=lista.concat(j.lotes);hayMas=j.hayMas}
-hayMas=hayMas||lista.length>topeAnadidos;anadidos=lista.slice(0,topeAnadidos);anadidos.forEach(l=>{if(marcados.has(l.id))marcados.set(l.id,l)});$('masanadidos').hidden=!hayMas;
+// Lotes añadidos hoy, para elegir e imprimir su etiqueta de cata.
+const marcados=new Map();let anadidos=[],turnoAnadidos=0;
+async function pintarAnadidos(){const n=++turnoAnadidos,desdeHoy=new Date().setHours(0,0,0,0),esDeHoy=l=>l.creado>=desdeHoy;let lista=[],hayMas=true;
+// Vienen del más nuevo al más antiguo: se piden hasta llegar a uno de un día anterior.
+while(hayMas&&lista.every(esDeHoy)){const j=await api('recientes',{desde:lista.length}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;lista=[];return{lotes:lotesLocales().sort((a,b)=>(b.creado||0)-(a.creado||0)),hayMas:false}});if(n!==turnoAnadidos)return;lista=lista.concat(j.lotes);hayMas=j.hayMas}
+anadidos=lista.filter(esDeHoy);const ids=new Set(anadidos.map(l=>l.id));[...marcados.keys()].forEach(k=>{if(!ids.has(k))marcados.delete(k)});anadidos.forEach(l=>{if(marcados.has(l.id))marcados.set(l.id,l)});
+$('anadidos-total').textContent='Lotes añadidos hoy: '+anadidos.length;
 const box=$('anadidos');box.textContent='';
 anadidos.forEach(l=>{const t=l.datos,b=document.createElement('button'),nombre=document.createElement('strong');b.type='button';b.dataset.id=l.id;nombre.textContent=t.nombre||t.variedad||'Sin nombre';b.append(nombre);
-[[l.n?'N° '+numL(l.n,l.anio):'Sin enviar',t.pp&&'PP '+t.pp].filter(Boolean).join(' · '),l.creado?nombreDia(l.creado):''].filter(Boolean).forEach(x=>{const e=document.createElement('small');e.textContent=x;b.append(e)});
+[[l.n?'N° '+numL(l.n,l.anio):'Sin enviar',t.pp&&'PP '+t.pp].filter(Boolean).join(' · ')].forEach(x=>{const e=document.createElement('small');e.textContent=x;b.append(e)});
 b.onclick=()=>{marcados.has(l.id)?marcados.delete(l.id):marcados.set(l.id,l);marcarAnadidos()};box.append(b)});
-if(!anadidos.length)box.textContent='Todavía no hay lotes añadidos.';marcarAnadidos()}
+if(!anadidos.length)box.textContent='Hoy todavía no se ha añadido ningún lote.';marcarAnadidos()}
 function marcarAnadidos(){[...$('anadidos').children].forEach(b=>b.setAttribute('aria-pressed',marcados.has(b.dataset.id)));const c=marcados.size;
 $('anadidos-cuantos').textContent=c+(c===1?' elegido':' elegidos');$('anadidos-imprimir').disabled=!c;$('anadidos-todos').firstChild.textContent=c&&anadidos.every(l=>marcados.has(l.id))?'Quitar selección':'Elegir todos'}
 $('anadidos-todos').onclick=()=>{if(marcados.size&&anadidos.every(l=>marcados.has(l.id)))marcados.clear();else anadidos.forEach(l=>marcados.set(l.id,l));marcarAnadidos()};
 $('anadidos-imprimir').onclick=()=>etiquetas([...marcados.values()].sort((a,b)=>(a.creado||0)-(b.creado||0)));
-$('masanadidos').onclick=()=>{topeAnadidos+=12;pintarAnadidos().catch(e=>aviso(e.message))};
 function abrir(l){if(sucio()&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
 actual=l?{...l.datos,_id:l.id,_n:l.n,_a:l.anio,_f:l.nf}:{};original=l?{...l.datos}:{};
 pintarAnadidos().catch(e=>aviso(e.message));
