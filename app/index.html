@@ -402,9 +402,9 @@ const perfil=ATRIB.map(([k])=>Number(medianaDe(ps.map(p=>p[k]))||0));
 if(x&&perfil.every(v=>v>0)){d.setLineWidth(.8);poligono(perfil.map(v=>R*Math.max(0,Math.min(1,(v-6)/4))));perfil.forEach((v,i)=>{const p=punto(i,R*Math.max(0,Math.min(1,(v-6)/4)));d.setFillColor(0);d.circle(p[0],p[1],.9,'F')})}
 ATRIB.forEach(([k,e],i)=>{const p=punto(i,R+4),c=Math.cos(-Math.PI/2+i*2*Math.PI/n);texto(e==='Puntaje catador'?'Catador':e,p[0],p[1]+1.2,7,{al:Math.abs(c)<.2?'c':c>0?'l':'r',gris:60})});
 // notas de cata
-texto('GENERAL',X,247,7.5,{n:true,esp:1.2});raya(X,249,X+W,249,.3);
-const notas=x?grupo.filter(p=>p.comentario).map(p=>(p.catador||'Catador')+': '+p.comentario).concat(x.nota?[x.nota]:[]):[];
-if(x){d.setFont('times','italic');d.setFontSize(10);notas.flatMap(v=>d.splitTextToSize(v,W)).slice(0,3).forEach((l,i)=>d.text(l,X,254+i*4.4))}else for(let i=0;i<2;i++)raya(X,256+i*6,X+W,256+i*6,0,190);
+texto('NOTAS DE CATA',X,247,7.5,{n:true,esp:1.2});raya(X,249,X+W,249,.3);
+const notas=x?[...new Set(ps.map(p=>p.comentario).concat(x.nota).map(v=>String(v||'').trim().replace(/[.;,]+$/,'')).filter(Boolean))]:[];
+if(x){d.setFont('times','italic');d.setFontSize(10);d.splitTextToSize(notas.length?notas.join('. ')+'.':'',W).slice(0,3).forEach((l,i)=>d.text(l,X,254+i*4.4))}else for(let i=0;i<2;i++)raya(X,256+i*6,X+W,256+i*6,0,190);
 texto('GARRIDO SPECIALTY COFFEE  ·  PANAMÁ',M,268,7,{al:'c',esp:1.2,gris:100,max:W})}});
 bajar(d,x0Nombre(items))}
 const x0Nombre=items=>!items[0]?'plantilla-de-cata-garrido.pdf':items.length>1?'catas-garrido-'+hoy()+'.pdf':'cata-'+(items[0].lote.datos.pp||items[0].lote.n)+'.pdf';
