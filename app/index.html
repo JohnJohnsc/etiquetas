@@ -169,7 +169,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <button class="ancho" value="ok" id="ficha-ok">Guardar cata</button><button class="alt ancho" value="sin" id="ficha-sin">Guardar sin puntaje</button><button class="alt ancho" value="" formnovalidate>Cancelar</button></form></dialog>
 <nav>
 <button data-v="buscar" aria-current="page">Lotes</button>
-<button data-v="lote">Nuevo lote</button>
+<button data-v="lote">Registro de lotes</button>
 <button data-v="catas">Catas</button>
 <button data-v="dia">Historial</button>
 <button data-v="admin" hidden>Admin</button>
@@ -344,7 +344,7 @@ if(!actual.tueste)actual.tueste=hoy();
 let corregir=false;
 const otro=actual._id&&['pp','nombre'].some(k=>original[k]&&(actual[k]||'').trim()!==original[k].trim());
 if(otro){const antes=(original.nombre||'sin nombre')+(original.pp?' (PP '+original.pp+')':'');
-if(!confirm('Vas a cambiar el PP o el nombre de '+antes+'.\n\n¿Guardar el cambio en este lote? Los datos anteriores se reemplazan.\n\n(Si es otro café, toca Cancelar y usa “Nuevo lote”.)'))return false;
+if(!confirm('Vas a cambiar el PP o el nombre de '+antes+'.\n\n¿Guardar el cambio en este lote? Los datos anteriores se reemplazan.\n\n(Si es otro café, toca Cancelar y usa “Registro de lotes”.)'))return false;
 corregir=true}
 actual._nid=actual._nid||actual._id||nuevoId();
 const t=actual,cambios=Object.fromEntries(pendiente().map(k=>[k,String(t[k]||'')]));let j;
@@ -554,7 +554,7 @@ fincas=j.fincas||fincas;try{localStorage.setItem('fincas',JSON.stringify(fincas)
 const elegido=!!(q||filtrando);const hayLotes=j.lotes.length>0;if(!elegido)j.lotes=[];
 $('todos').hidden=!j.lotes.length&&!mas;vistos=mas?vistos.concat(j.lotes):j.lotes;
 const box=$('lista');if(!mas)box.textContent='';j.lotes.forEach(l=>box.append(fila(l)));
-if(!vistos.length)box.textContent=elegido?'No se encontró ningún lote.':!hayLotes?'Todavía no hay lotes. Toca “Nuevo lote”.':'';
+if(!vistos.length)box.textContent=elegido?'No se encontró ningún lote.':!hayLotes?'Todavía no hay lotes. Toca “Registro de lotes”.':'';
 $('titulo').textContent=filtrando?j.total+(j.total===1?' lote':' lotes'):q?'Resultados':'Lotes';$('mas').hidden=!elegido||!j.hayMas;
 if(!j.sinRed){$('panel').hidden=j.rol!=='admin';$('entrar').hidden=j.rol==='admin'}}
 let espera;$('q').oninput=()=>{clearTimeout(espera);if($('q').value.trim().toLowerCase()==='#admin'){$('q').value='';abrirAdmin();return}espera=setTimeout(()=>buscar().catch(e=>aviso(e.message)),450)};
