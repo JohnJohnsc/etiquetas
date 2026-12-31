@@ -382,8 +382,8 @@ else{texto('CAFÉ',X,61,7,{gris:110,esp:.6});raya(X+13,62,X+W,62,0,120);['FINCA'
 const datos=[['PP',t.pp],['PG',t.pg],['LOTE N°',x&&x.lote.n?dos(x.lote.n):''],['CATA N°',x?dos(x.vez):''],['FECHA',x?cuando(x.t).slice(0,10):'']];
 datos.forEach(([e,v],i)=>{const cx=X+W/5*(i+.5);texto(e,cx,74.5,6.5,{al:'c',esp:.8,gris:120});if(v)texto(v,cx,79.8,11.5,{n:true,al:'c',max:W/5-4});else raya(cx-13,80,cx+13,80,0,120);if(i)raya(X+W/5*i,72,X+W/5*i,81,0,190)});
 // tabla
-let y=85;const H=7.6;raya(X,y,X+W,y,.6);texto('ATRIBUTO',X+1,y+6.3,7.5,{n:true,esp:.8});
-for(let c=0;c<5;c++){const p=grupo[c],cx=X+C0+c*C+C/2;if(x){if(p)texto(p.catador||'Catador '+(ini+c+1),cx,y+6.5,9.5,{n:true,al:'c',max:C-3})}else texto('CATADOR',cx,y+3.6,5.5,{al:'c',gris:120,esp:.5})}
+let y=85;const H=7.6;raya(X,y,X+W,y,.6);texto('CATADOR',X+1,y+6.3,7.5,{n:true,esp:.8});
+for(let c=0;c<5;c++){const p=grupo[c],cx=X+C0+c*C+C/2;if(x){if(p)texto(p.catador||'Catador '+(ini+c+1),cx,y+6.5,9.5,{n:true,al:'c',max:C-3})}}
 y+=10;raya(X,y,X+W,y,.3);
 filas.forEach(([k,e])=>{const tot=k==='total';if(tot){d.setFillColor(0);d.rect(X,y,x?W:C0-1,9,'F');if(!x){d.setLineWidth(.4);d.rect(X,y,W,9,'S');for(let c=0;c<5;c++)raya(X+C0+c*C,y,X+C0+c*C,y+9,.3)}}
 texto(e,X+1.5,y+(tot?6:5.3),tot?9.5:9.5,{n:tot,gris:tot?255:0,esp:tot?1:0});
