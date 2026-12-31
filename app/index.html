@@ -81,6 +81,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <header id="marca"><img id="logo" alt="Garrido Specialty Coffee"></header>
 <main>
 <div id="cola" class="carta" hidden></div>
+<div id="cropcola" class="carta" hidden></div>
 <section id="v-buscar">
 <button id="verfinca" class="alt ancho" style="margin:0 0 10px">Resumen por finca</button>
 <div id="porfinca" hidden></div>
@@ -518,8 +519,14 @@ let deCrop=[];
 function leerExcel(buf){return new Promise((ok,mal)=>{const w=new Worker('leer.js');w.onmessage=e=>{w.terminate();e.data.error?mal(new Error(e.data.error)):ok(e.data.filas)};w.onerror=()=>{w.terminate();mal(new Error('No se pudo abrir el lector. Revisa el internet e intenta de nuevo.'))};w.postMessage(buf,[buf])})}
 function filaCrop(r){const v=k=>String(r[k]??'').trim(),taz=k=>v(k)===''?'':String(Math.floor(Number(v(k))/2)),x={pp:v('Etiqueta de identificación del lote'),nombre:v('Nombre del lote').replace(/\s+/g,' '),catador:v('Evaluador'),comentario:v('Comentarios generales'),final:v('Puntuación final'),uniformidad:taz('Uniformity'),limpia:taz('Clean Cup'),dulzor:taz('Sweetness')};
 [['aroma','Aroma'],['sabor','Flavor'],['regusto','Aftertaste'],['acidez','Acidity'],['cuerpo','Body'],['balance','Balance'],['general','Overall']].forEach(([k,c])=>x[k]=v(c));return x}
+const leerCrop=()=>{try{return JSON.parse(localStorage.getItem('cropster'))||[]}catch(e){return[]}};
+function guardarCrop(l){try{l.length?localStorage.setItem('cropster',JSON.stringify(l)):localStorage.removeItem('cropster')}catch(e){throw new Error('El teléfono no deja guardar. Sube el archivo cuando haya internet.')}pintarEspera()}
+function pintarEspera(){const l=leerCrop(),b=$('cropcola');b.textContent='';b.hidden=!l.length;if(!l.length)return;
+const t=document.createElement('div'),r=document.createElement('button');t.textContent='Cropster por revisar: '+l.length+(l.length===1?' cata':' catas')+'. Se revisa con internet.';r.textContent='Revisar';r.className='ancho';
+r.onclick=async()=>{r.disabled=true;try{await enviarCola(); // primero los lotes en espera, para que se encuentren
+deCrop=leerCrop();const j=await api('cropster',{filas:deCrop});ver('catas');await verCatas();pintarCrop(j,true)}catch(e){deCrop=[];aviso(e.message)}r.disabled=false};b.append(t,r)}
 function cerrarCrop(){deCrop=[];$('crop').hidden=true;$('crop').textContent='';$('cropfile').value=''}
-function pintarCrop(res){const box=$('crop');box.textContent='';box.hidden=false;const marcas=[];
+function pintarCrop(res,enEspera){const box=$('crop');box.textContent='';box.hidden=false;const marcas=[];
 const nuevo=(tag,t,clase)=>{const n=document.createElement(tag);if(t)n.textContent=t;if(clase)n.className=clase;return n};
 box.append(nuevo('h2','De Cropster'));
 res.filas.forEach((r,i)=>{const x=deCrop[i],d=nuevo('div','','carta');d.append(nuevo('b',x.pp+' · '+x.nombre),nuevo('div',(x.catador||'Sin catador')+' · '+(r.puntaje===undefined?'sin puntaje':Number(r.puntaje).toFixed(2))));
@@ -532,13 +539,16 @@ else{const s=nuevo('select');s.setAttribute('aria-label','Elegir el lote de '+x.
 box.append(d)});
 const ok=nuevo('button','','ancho'),no=nuevo('button','Cerrar','alt ancho');no.onclick=cerrarCrop;
 const contar=()=>{const n=deCrop.filter(x=>x.id).length;ok.textContent='Guardar '+n+(n===1?' puntaje':' puntajes');ok.disabled=!n};contar();
-ok.onclick=async()=>{ok.disabled=true;try{const j=await api('cropster',{filas:deCrop,aplicar:true});cerrarCrop();aviso(j.guardadas+(j.guardadas===1?' puntaje guardado.':' puntajes guardados.'));await verCatas();buscar().catch(()=>{})}catch(e){aviso(e.message);ok.disabled=false}};
-box.append(ok,no)}
+ok.onclick=async()=>{ok.disabled=true;try{const j=await api('cropster',{filas:deCrop,aplicar:true});
+if(enEspera)guardarCrop(deCrop.filter((x,i)=>{const r=j.filas[i];return !x.id&&r.puntaje!==undefined&&!(r.opciones.length&&r.opciones.every(o=>o.ya))}));cerrarCrop();aviso(j.guardadas+(j.guardadas===1?' puntaje guardado.':' puntajes guardados.'));await verCatas();buscar().catch(()=>{})}catch(e){aviso(e.message);ok.disabled=false}};
+box.append(ok,no);
+if(enEspera){const q=nuevo('button','Borrar estas pendientes','alt ancho');q.onclick=()=>{if(!confirm('¿Borrar las catas pendientes de este teléfono?'))return;guardarCrop([]);cerrarCrop()};box.append(q)}}
 $('cropbtn').onclick=()=>$('cropfile').click();
 $('cropfile').onchange=async()=>{const f=$('cropfile').files[0];if(!f)return;try{if(f.size>5e6)throw new Error('El archivo es muy grande.');aviso('Leyendo…');
 deCrop=(await leerExcel(await f.arrayBuffer())).map(filaCrop).filter(x=>x.pp);
 if(!deCrop.length)throw new Error('El archivo no trae catas.');if(deCrop.length>300)throw new Error('Son más de 300 catas: exporta por partes.');
-pintarCrop(await api('cropster',{filas:deCrop}))}catch(e){cerrarCrop();aviso(e.message)}$('cropfile').value=''};
+try{pintarCrop(await api('cropster',{filas:deCrop}))}catch(e){if(e.message!==SINRED)throw e;
+const l=leerCrop(),vistas=new Set(l.map(x=>JSON.stringify(x)));guardarCrop(l.concat(deCrop.filter(x=>!vistas.has(JSON.stringify({...x,id:''})) &&!vistas.has(JSON.stringify(x)))));cerrarCrop();aviso('Sin internet: las catas quedan en este teléfono para revisarlas luego.')}}catch(e){cerrarCrop();aviso(e.message)}$('cropfile').value=''};
 
 // --- historial por día ---
 let delDia=[],turnoDia=0;
@@ -594,7 +604,7 @@ setInterval(refrescar,30000);document.addEventListener('visibilitychange',refres
 window.addEventListener('beforeunload',e=>{if(sucio())e.preventDefault()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 cargarOpciones().catch(()=>{});
-pintarCola();enviarCola();window.addEventListener('online',enviarCola);setInterval(enviarCola,30000);
+pintarCola();pintarEspera();enviarCola();window.addEventListener('online',enviarCola);setInterval(enviarCola,30000);
 buscar().catch(e=>{if(clave&&e.message!==SINRED){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
 </script>
 </body>
