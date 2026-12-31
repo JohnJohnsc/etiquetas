@@ -84,6 +84,10 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 .filtros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
 .filtros label{margin:0;min-width:0;text-align:center}
 .filtros select{width:100%;padding-left:4px;padding-right:2px;font-size:.82rem}
+.exportar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.exportar button{display:flex;flex-direction:column;justify-content:center;align-items:center;width:100%;min-height:76px;margin:0;padding:8px;line-height:1.25;text-align:center}
+.exportar button small{font-size:.72rem;font-weight:400;margin-top:4px}
+@media(min-width:620px){.exportar{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .tri{display:flex;margin-top:6px}.tri span{flex:1;font-size:.8rem}.tri b{display:block;font-size:1.2rem}
 </style>
 </head>
@@ -102,10 +106,12 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <button id="sinfiltro" class="alt ancho" hidden>Quitar filtros</button>
 <div id="seleccion" class="carta" hidden style="margin-top:12px">
 <b id="cuantos"></b>
-<button id="sueltas" class="ancho">Etiquetas de cata (PDF)</button>
-<button id="labpdf" class="alt ancho">Análisis de laboratorio (PDF)</button>
-<button id="excel" class="ancho">Excel (.xlsx)</button>
-<button id="limpiar" class="alt ancho">Quitar selección</button>
+<div class="exportar">
+<button id="sueltas" type="button">Etiquetas de cata<small>PDF</small></button>
+<button id="labpdf" type="button" class="alt">Análisis de laboratorio<small>PDF</small></button>
+<button id="excel" type="button">Excel<small>.xlsx</small></button>
+<button id="limpiar" type="button" class="alt">Quitar selección<small>✕</small></button>
+</div>
 </div>
 <h2 id="titulo">Lotes</h2>
 <button id="todos" class="alt ancho" style="margin:0 0 10px">Elegir los que se ven</button>
