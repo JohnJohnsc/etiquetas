@@ -324,9 +324,9 @@ const a=document.createElement('div');a.className='acciones';a.style.marginTop='
 [['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Abrir','alt',()=>abrir(l)]].forEach(([x,cl,fn])=>{const b=document.createElement('button');b.textContent=x;b.className=cl;b.onclick=fn;a.append(b)});
 c.append(t,a);c.hidden=false}
 function abrir(l){if(sucio()&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
-actual=l?{...l.datos,_id:l.id,_n:l.n,_a:l.anio}:{};original=l?{...l.datos}:{};
+actual=l?{...l.datos,_id:l.id,_n:l.n,_a:l.anio,_f:l.nf}:{};original=l?{...l.datos}:{};
 ['secado','fir'].forEach(k=>{I[k].type=!actual[k]||fechaISO(actual[k])?'date':'text'}); // una fecha que no se entiende se deja como texto
-campos.forEach(k=>I[k].value=(k==='secado'||k==='fir'?fechaISO(actual[k])||actual[k]:actual[k])||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Editando lote N° '+numL(l.n,l.anio):'';$('guardar').textContent=l?'Guardar cambios':'Guardar lote';$('cancelar').hidden=!l;$('cual').hidden=!l;$('borrar').hidden=!l;conteo(l);calc();fincaPuesta='';$('ultimo').hidden=true;ver('lote')}
+campos.forEach(k=>I[k].value=(k==='secado'||k==='fir'?fechaISO(actual[k])||actual[k]:actual[k])||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Editando lote N° '+numL(l.nf||l.n,l.anio):'';$('guardar').textContent=l?'Guardar cambios':'Guardar lote';$('cancelar').hidden=!l;$('cual').hidden=!l;$('borrar').hidden=!l;conteo(l);calc();fincaPuesta='';$('ultimo').hidden=true;ver('lote')}
 async function guardar(){
 if(!lleno(actual)){aviso('Llena los datos del lote.');return false}
 if(actual._id&&!pendiente().length)return true;
@@ -501,7 +501,7 @@ function fila(l){const t=l.datos,c=document.createElement('div');c.className='ca
 const k=document.createElement('input');k.type='checkbox';k.checked=elegidos.has(l.id);k.setAttribute('aria-label','Elegir lote '+l.n);k.onchange=()=>{k.checked?elegidos.set(l.id,l):elegidos.delete(l.id);pintarSeleccion()};
 const b=document.createElement('button');b.className='abrir';
 const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
-const m=document.createElement('small');m.textContent=[l.n?'N° '+numL(l.n,l.anio):'Sin enviar',t.finca,l.catas&&veces(l.catas),l.puntaje&&l.puntaje+' pts',t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
+const m=document.createElement('small');m.textContent=[l.n?'N° '+numL(l.nf||l.n,l.anio):'Sin enviar',t.finca,l.catas&&veces(l.catas),l.puntaje&&l.puntaje+' pts',t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
 b.append(s,m);b.onclick=()=>abrir(l);
 const a=document.createElement('div');a.className='acciones';
 [['Editar','alt',()=>abrir(l)],['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Eliminar','rojo',()=>eliminar(l)]].forEach(([x,cl,fn])=>{const n=document.createElement('button');n.textContent=x;n.className=cl;n.onclick=fn;a.append(n)});
@@ -517,7 +517,8 @@ async function buscar(mas){
 const q=$('q').value.trim(),n=++turno;
 const filtros=filtrosPuestos(),filtrando=Object.keys(filtros).length>0;
 const j=await api('buscar',{q,filtros,desde:mas?vistos.length:0}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;
-const todos=lotesLocales().filter(l=>(!q||coincide(l,q))&&Object.entries(filtros).every(([k,v])=>llano(l.datos[k])===llano(v))),desde=mas?vistos.length:0;
+const cuenta={},base=lotesLocales().map(l=>{if(!filtros.finca||!l.n)return l;const k=l.anio+'|'+llano(l.datos.finca);return{...l,nf:cuenta[k]=(cuenta[k]||0)+1}});
+const todos=base.filter(l=>(!q||coincide(l,q))&&Object.entries(filtros).every(([k,v])=>llano(l.datos[k])===llano(v))),desde=mas?vistos.length:0;
 return{lotes:todos.slice(desde,desde+30),total:todos.length,hayMas:todos.length>desde+30,sinRed:true}});if(n!==turno)return;
 $('sinfiltro').hidden=!(filtrando||q);
 fincas=j.fincas||fincas;try{localStorage.setItem('fincas',JSON.stringify(fincas))}catch(e){}
@@ -528,7 +529,9 @@ $('titulo').textContent=filtrando?j.total+(j.total===1?' lote':' lotes'):q?'Resu
 if(!j.sinRed){$('panel').hidden=j.rol!=='admin';$('entrar').hidden=j.rol==='admin'}}
 let espera;$('q').oninput=()=>{clearTimeout(espera);if($('q').value.trim().toLowerCase()==='#admin'){$('q').value='';abrirAdmin();return}espera=setTimeout(()=>buscar().catch(e=>aviso(e.message)),450)};
 $('mas').onclick=()=>buscar(true).catch(e=>aviso(e.message));
-$('excel').onclick=async()=>{try{const ids=enOrden().map(l=>l.id),j=await api('lotes',{ids}).catch(e=>{if(e.message!==SINRED)throw e;return{lotes:enOrden()}});bajarExcel(j.lotes,'lotes-garrido-'+hoy()+'.xlsx');api('exportar',{ids,tipo:'Excel'}).catch(()=>{})}catch(e){aviso(e.message)}};
+$('excel').onclick=async()=>{try{const ids=enOrden().map(l=>l.id),j=await api('lotes',{ids}).catch(e=>{if(e.message!==SINRED)throw e;return{lotes:enOrden()}});// Si todos los elegidos son de una finca filtrada, el Excel usa la misma numeración que se ve.
+const e=enOrden();if(e.every(l=>l.nf&&l.datos.finca===e[0].datos.finca)){const m=new Map(e.map(l=>[l.id,l.nf]));j.lotes=j.lotes.map(l=>({...l,n:m.get(l.id)}))}
+bajarExcel(j.lotes,'lotes-garrido-'+hoy()+'.xlsx');api('exportar',{ids,tipo:'Excel'}).catch(()=>{})}catch(e){aviso(e.message)}};
 $('todos').onclick=()=>{vistos.forEach(l=>elegidos.set(l.id,l));$('lista').querySelectorAll('input[type=checkbox]').forEach(k=>k.checked=true);pintarSeleccion()};
 $('verfinca').onclick=async()=>{const box=$('porfinca');if(!box.hidden){box.hidden=true;$('verfinca').textContent='Resumen por finca';return}
 try{const j=await api('resumen'),n=x=>x.toLocaleString('es-PA',{maximumFractionDigits:0});box.textContent='';
