@@ -44,6 +44,8 @@ const mediana = l => {
   const o = [...l].sort((a, b) => a - b), m = o.length >> 1;
   return String(Math.round((o.length % 2 ? o[m] : (o[m - 1] + o[m]) / 2) * 100) / 100);
 };
+// El número de lote empieza en 01 cada año (hora de Panamá).
+const anioDe = t => new Date(t - 5 * 3600e3).getUTCFullYear();
 const idValido = id => /^[a-z0-9-]{8,40}$/i.test(String(id));
 
 export class Almacen extends DurableObject {
@@ -71,6 +73,11 @@ export class Almacen extends DurableObject {
     if (!this.filas("PRAGMA table_info(catas)").some(c => c.name === "cid")) this.sql.exec("ALTER TABLE catas ADD COLUMN cid TEXT");
     this.recuperar();
     this.numerar();
+    if (!this.filas("PRAGMA table_info(lotes)").some(c => c.name === "anio")) this.ctx.storage.transactionSync(() => {
+      this.sql.exec("ALTER TABLE lotes ADD COLUMN anio INTEGER");
+      this.sql.exec("UPDATE lotes SET anio = CAST(strftime('%Y', coalesce(creado, editado) / 1000 - 18000, 'unixepoch') AS INTEGER)");
+      this.sql.exec("CREATE INDEX IF NOT EXISTS por_anio ON lotes (anio DESC, num) WHERE borrado IS NULL");
+    });
     this.sql.exec("CREATE TABLE IF NOT EXISTS ajustes (k TEXT PRIMARY KEY)");
     if (!this.filas("SELECT k FROM ajustes WHERE k = 'indice-fincas-mv'").length) {
       this.ctx.storage.transactionSync(() => {
@@ -126,7 +133,7 @@ export class Almacen extends DurableObject {
     const total = c.total + 1;
     datos.cata = String(total).padStart(2, "0");
     if (!datos.finca) { const finca = this.fincaDe(datos.nombre); if (finca) datos.finca = finca; }
-    return { puntaje: this.puntaje(f.id), id: f.id, n: f.num || f.n, editado: f.editado, catas: total, ultima: c.ultima || f.creado, creado: f.creado, datos };
+    return { puntaje: this.puntaje(f.id), id: f.id, n: f.num || f.n, anio: f.anio || anioDe(f.creado || f.editado), editado: f.editado, catas: total, ultima: c.ultima || f.creado, creado: f.creado, datos };
   }
   // Se guarda cada planilla; el puntaje del lote es la mediana de todas.
   planillas(id) { return this.filas("SELECT i, cata, ficha FROM planillas WHERE lote = ? ORDER BY i LIMIT 500", id).map(f => ({ p: f.i, cata: f.cata, ...JSON.parse(f.ficha) })); }
@@ -153,7 +160,7 @@ export class Almacen extends DurableObject {
       // Con filtros de finca, variedad o proceso se revisan los lotes uno por uno.
       const filtros = ["finca", "variedad", "proceso"].map(k => [k, limpio(p.filtros?.[k] || "").trim()]).filter(([, v]) => v);
       if (filtros.length) {
-        const todos = this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY num").filter(f => {
+        const todos = this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY anio DESC, num").filter(f => {
           const d = JSON.parse(f.datos);
           d.finca ||= this.fincaDe(d.nombre) || "";
           const texto = limpio([f.num, d.pp, d.pg, d.nombre, d.finca, d.variedad, d.proceso].filter(Boolean).join(" ")).match(/[a-z0-9]+/g) || [];
@@ -162,8 +169,8 @@ export class Almacen extends DurableObject {
         return json({ rol, fincas: this.fincas(), total: todos.length, lotes: todos.slice(desde, desde + POR_PAGINA).map(f => this.salida(f)), hayMas: todos.length > desde + POR_PAGINA });
       }
       const filas = palabras.length
-        ? this.filas("SELECT l.* FROM indice JOIN lotes l ON l.n = indice.rowid WHERE indice MATCH ? AND l.borrado IS NULL ORDER BY l.num LIMIT ? OFFSET ?", palabras.map(x => '"' + x + '"*').join(" "), POR_PAGINA + 1, desde)
-        : this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY num LIMIT ? OFFSET ?", POR_PAGINA + 1, desde);
+        ? this.filas("SELECT l.* FROM indice JOIN lotes l ON l.n = indice.rowid WHERE indice MATCH ? AND l.borrado IS NULL ORDER BY l.anio DESC, l.num LIMIT ? OFFSET ?", palabras.map(x => '"' + x + '"*').join(" "), POR_PAGINA + 1, desde)
+        : this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY anio DESC, num LIMIT ? OFFSET ?", POR_PAGINA + 1, desde);
       return json({ rol, fincas: this.fincas(), lotes: filas.slice(0, POR_PAGINA).map(f => this.salida(f)), hayMas: filas.length > POR_PAGINA });
     }
 
@@ -175,10 +182,10 @@ export class Almacen extends DurableObject {
       const meter = (m, k, v) => m.has(k) ? m.get(k).push(v) : m.set(k, [v]);
       for (const c of this.filas("SELECT i, lote, t, nota, cid FROM catas ORDER BY i")) meter(catas, c.lote, c);
       for (const q of this.filas("SELECT i, lote, cata, ficha FROM planillas ORDER BY i")) meter(planillas, q.lote, { p: q.i, cata: q.cata, ...JSON.parse(q.ficha) });
-      const lotes = this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY num DESC LIMIT 2000").map(f => {
+      const lotes = this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY anio DESC, num DESC LIMIT 2000").map(f => {
         const d = JSON.parse(f.datos), cs = catas.get(f.id) || [], ps = planillas.get(f.id) || [];
         d.cata = "01"; d.finca ||= this.fincaDe(d.nombre) || "";
-        return { id: f.id, n: f.num || f.n, creado: f.creado || f.editado, datos: d, catas: 1 + cs.length, puntaje: mediana(ps.map(q => q.puntaje)),
+        return { id: f.id, n: f.num || f.n, anio: f.anio, creado: f.creado || f.editado, datos: d, catas: 1 + cs.length, puntaje: mediana(ps.map(q => q.puntaje)),
           lista: [{ i: 0, t: f.creado || f.editado, nota: "" }, ...cs].map(c => ({ i: c.i, t: c.t, cid: c.cid || "", nota: c.nota || "", planillas: ps.filter(q => q.cata === c.i) })) };
       });
       return json({ version, lotes, fincas: this.fincas() });
@@ -216,8 +223,8 @@ export class Almacen extends DurableObject {
     if (p.accion === "dia") {
       const ini = Number(p.ini) || 0, fin = Number(p.fin) || 0;
       const lotes = this.filas("SELECT * FROM lotes WHERE creado >= ? AND creado < ? AND borrado IS NULL ORDER BY num LIMIT 200", ini, fin).map(f => this.salida(f));
-      const catas = this.filas("SELECT c.i, c.lote AS id, c.t, c.nota, l.num AS n, l.datos FROM catas c JOIN lotes l ON l.id = c.lote WHERE c.t >= ? AND c.t < ? AND l.borrado IS NULL ORDER BY c.t LIMIT 500", ini, fin)
-        .map(c => ({ t: c.t, nota: c.nota || (m => m && m + " pts")(mediana(this.planillas(c.id).filter(q => q.cata === c.i).map(q => q.puntaje))), n: c.n, lote: nombreDe(JSON.parse(c.datos)) }));
+      const catas = this.filas("SELECT c.i, c.lote AS id, c.t, c.nota, l.num AS n, l.anio, l.datos FROM catas c JOIN lotes l ON l.id = c.lote WHERE c.t >= ? AND c.t < ? AND l.borrado IS NULL ORDER BY c.t LIMIT 500", ini, fin)
+        .map(c => ({ t: c.t, nota: c.nota || (m => m && m + " pts")(mediana(this.planillas(c.id).filter(q => q.cata === c.i).map(q => q.puntaje))), n: c.n, anio: c.anio, lote: nombreDe(JSON.parse(c.datos)) }));
       return json({ lotes, catas });
     }
 
@@ -245,8 +252,8 @@ export class Almacen extends DurableObject {
       const creado = pedido > ahora - 30 * 864e5 && pedido < ahora ? Math.floor(pedido) : ahora;
       if (cambios.length || !previo) {
         this.ctx.storage.transactionSync(() => {
-          this.sql.exec("INSERT INTO lotes (id, datos, editado, creado) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET datos = excluded.datos, editado = excluded.editado", id, JSON.stringify(datos), Date.now(), creado);
-          this.sql.exec("UPDATE lotes SET num = (SELECT coalesce(max(num), 0) + 1 FROM lotes WHERE borrado IS NULL) WHERE id = ? AND num IS NULL", id);
+          this.sql.exec("INSERT INTO lotes (id, datos, editado, creado, anio) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET datos = excluded.datos, editado = excluded.editado", id, JSON.stringify(datos), Date.now(), creado, anioDe(creado));
+          this.sql.exec("UPDATE lotes SET num = (SELECT coalesce(max(num), 0) + 1 FROM lotes WHERE borrado IS NULL AND anio = ?) WHERE id = ? AND num IS NULL", this.uno(id).anio, id);
           this.indexar(this.uno(id).n, datos);
           this.anotar(quien, previo ? "editó" : "creó", nombreDe(datos), cambios);
         });
@@ -307,7 +314,7 @@ export class Almacen extends DurableObject {
     // Datos frescos de los lotes elegidos, para el Excel.
     if (p.accion === "lotes") {
       const filas = (Array.isArray(p.ids) ? p.ids.slice(0, 2000) : []).map(id => this.uno(id)).filter(f => f && !f.borrado);
-      return json({ lotes: filas.map(f => this.salida(f)).sort((a, b) => a.n - b.n) });
+      return json({ lotes: filas.map(f => this.salida(f)).sort((a, b) => b.anio - a.anio || a.n - b.n) });
     }
 
     // Planillas de Cropster: se buscan los cafés por PP. Sin "aplicar" solo se muestra lo que se encontró.
@@ -326,7 +333,7 @@ export class Almacen extends DurableObject {
         for (const k of ATRIBUTOS) { const n = num(x[k]); if (n >= 0 && n <= 10) ficha[k] = n; }
         ficha.origen = "Cropster";
         const firma = q => [String(q.catador || "").toLowerCase(), q.puntaje, ...ATRIBUTOS.map(k => q[k])].join("|");
-        const opciones = ids.map(id => { const l = this.uno(id); return { id, n: l.num || l.n, nombre: nombreDe(JSON.parse(l.datos)), ya: this.planillas(id).some(q => firma(q) === firma(ficha)) }; });
+        const opciones = ids.map(id => { const l = this.uno(id); return { id, n: l.num || l.n, anio: l.anio, nombre: nombreDe(JSON.parse(l.datos)), ya: this.planillas(id).some(q => firma(q) === firma(ficha)) }; });
         const elegido = opciones.find(o => o.id === x.id);
         if (p.aplicar && elegido && !elegido.ya && ficha.puntaje !== undefined) {
           const ultima = this.filas("SELECT i FROM catas WHERE lote = ? ORDER BY i DESC LIMIT 1", elegido.id)[0];
@@ -346,35 +353,36 @@ export class Almacen extends DurableObject {
     }
 
     if (p.accion === "resumen") {
-      const fincas = {};
-      for (const f of this.filas("SELECT datos FROM lotes WHERE borrado IS NULL")) {
+      const fincas = {}, anios = {};
+      for (const f of this.filas("SELECT datos, anio FROM lotes WHERE borrado IS NULL")) {
+        anios[f.anio] = (anios[f.anio] || 0) + 1;
         const d = JSON.parse(f.datos), k = String(d.finca || this.fincaDe(d.nombre) || "SIN FINCA").trim().toUpperCase();
         const r = fincas[k] ||= { finca: k, lotes: 0, lb: 0, oroLb: 0 }, c = cuentas(d);
         r.lotes++; r.lb += c.lb; r.oroLb += c.oroLb;
       }
-      return json({ fincas: Object.values(fincas).sort((a, b) => b.lotes - a.lotes) });
+      return json({ anios: Object.entries(anios).sort((a, b) => b[0] - a[0]), fincas: Object.values(fincas).sort((a, b) => b.lotes - a.lotes) });
     }
 
     if (["todo", "papelera", "recuperar"].includes(p.accion)) {
       if (rol !== "admin") return json({ error: "Solo el administrador puede hacer esto." }, 403);
       const desde = Math.max(0, Math.floor(Number(p.desde) || 0));
       if (p.accion === "todo") {
-        const filas = this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY num LIMIT 501 OFFSET ?", desde);
+        const filas = this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY anio DESC, num LIMIT 501 OFFSET ?", desde);
         return json({ lotes: filas.slice(0, 500).map(f => this.salida(f)), hayMas: filas.length > 500 });
       }
       if (p.accion === "recuperar") {
         const f = this.uno(p.id);
         if (f?.borrado) this.ctx.storage.transactionSync(() => {
           // Si su número ya lo tiene otro lote, toma el siguiente libre.
-          const ocupado = this.filas("SELECT n FROM lotes WHERE borrado IS NULL AND num = ?", f.num).length;
+          const ocupado = this.filas("SELECT n FROM lotes WHERE borrado IS NULL AND num = ? AND anio = ?", f.num, f.anio).length;
           this.sql.exec("UPDATE lotes SET borrado = NULL WHERE id = ?", f.id);
-          if (ocupado) this.sql.exec("UPDATE lotes SET num = (SELECT max(num) + 1 FROM lotes WHERE borrado IS NULL) WHERE id = ?", f.id);
+          if (ocupado) this.sql.exec("UPDATE lotes SET num = (SELECT coalesce(max(num), 0) + 1 FROM lotes WHERE borrado IS NULL AND anio = ?) WHERE id = ?", f.anio, f.id);
           this.indexar(f.n, JSON.parse(f.datos));
           this.anotar(quien, "recuperó", nombreDe(JSON.parse(f.datos)));
         });
       }
       const filas = this.filas("SELECT * FROM lotes WHERE borrado IS NOT NULL ORDER BY borrado DESC LIMIT 101 OFFSET ?", p.accion === "papelera" ? desde : 0);
-      return json({ lotes: filas.slice(0, 100).map(f => ({ id: f.id, n: f.num || f.n, borrado: f.borrado, datos: JSON.parse(f.datos) })), hayMas: filas.length > 100 });
+      return json({ lotes: filas.slice(0, 100).map(f => ({ id: f.id, n: f.num || f.n, anio: f.anio, borrado: f.borrado, datos: JSON.parse(f.datos) })), hayMas: filas.length > 100 });
     }
 
     if (p.accion === "exportar") {

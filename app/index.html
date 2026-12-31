@@ -273,6 +273,7 @@ a.onsuccess=()=>{const t=a.result.transaction('copia',modo),r=fn(t.objectStore('
 const copiaLista=baul('readonly',s=>s.get('lotes')).then(v=>{if(v)copia=v}).catch(()=>{});
 async function bajarCopia(){try{await copiaLista;const j=await api('copia',{version:copia.version});if(j.igual)return;copia={version:j.version,lotes:j.lotes};fincas=j.fincas||fincas;
 try{localStorage.setItem('fincas',JSON.stringify(fincas))}catch(e){}await baul('readwrite',s=>s.put(copia,'lotes'))}catch(e){}}
+const ANIO=new Date().getFullYear(),numL=(n,a)=>dos(n)+(a&&a!==ANIO?'/'+a:''),porNumero=(a,b)=>(b.anio||ANIO)-(a.anio||ANIO)||a.n-b.n;
 const leerCatas=()=>{try{return JSON.parse(localStorage.getItem('catasCola'))||[]}catch(e){return[]}};
 function escribirCatas(l){try{localStorage.setItem('catasCola',JSON.stringify(l))}catch(e){throw new Error('El teléfono no deja guardar. No cierres la app.')}pintarCola()}
 const encolarCata=op=>escribirCatas(leerCatas().concat({...op,k:nuevoId(),t:Date.now()}));
@@ -285,7 +286,7 @@ enviandoCatas=false;if(n){aviso(n===1?'Cata enviada.':n+' catas enviadas.');baja
 // Los lotes de la copia, con lo que todavía está en espera encima.
 function lotesLocales(){const m=new Map(copia.lotes.map(l=>[l.id,{...l,datos:{...l.datos}}]));
 leerCola().forEach(x=>{const l=m.get(x.id);if(l)Object.assign(l.datos,x.cambios);else m.set(x.id,{id:x.id,n:0,creado:x.creado,catas:1,puntaje:'',datos:{...x.cambios},lista:[{i:0,t:x.creado,nota:'',cid:'',planillas:[]}]})});
-return[...m.values()].sort((a,b)=>(b.n||1e9)-(a.n||1e9))}
+return[...m.values()].sort(porNumero)}
 const llano=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const coincide=(l,q)=>{const d=l.datos,t=llano([l.n,d.pp,d.pg,d.nombre,d.finca,d.variedad,d.proceso].join(' '));return llano(q).split(/\s+/).every(p=>t.includes(p))};
 const puntajeDe=f=>{const k=['aroma','sabor','regusto','acidez','cuerpo','balance','general'];if(k.some(x=>!f?.[x]))return undefined;const n=x=>Number(f[x]||0);
@@ -297,7 +298,7 @@ const lista=(l.lista||[]).map(c=>({...c,planillas:[...c.planillas]}));
 ops.filter(o=>o.id===l.id).forEach(o=>{const f=o.ficha||{},nueva={...f,puntaje:puntajeDe(f),espera:o.k};
 if(o.tipo==='catar')lista.push({i:0,t:o.t,cid:o.cid,nota:nueva.puntaje===undefined?f.comentario||'':'',planillas:nueva.puntaje===undefined?[]:[nueva],espera:o.cid});
 else{const c=lista.find(c=>o.cid?c.cid===o.cid:!c.espera&&c.i===o.i);if(!c)return;const n=c.planillas.findIndex(p=>o.planilla&&p.p===o.planilla);n<0?c.planillas.push(nueva):c.planillas[n]={...nueva,p:o.planilla}}});
-const todas=lista.flatMap(c=>c.planillas.map(p=>p.puntaje)),lote={id:l.id,n:l.n,datos:l.datos,puntaje:medianaDe(todas)};
+const todas=lista.flatMap(c=>c.planillas.map(p=>p.puntaje)),lote={id:l.id,n:l.n,anio:l.anio,datos:l.datos,puntaje:medianaDe(todas)};
 lista.forEach((c,n)=>salida.push({t:c.t,vez:n+1,i:c.i,cid:c.cid,nota:c.nota,espera:c.espera,planillas:c.planillas,mediana:medianaDe(c.planillas.map(p=>p.puntaje)),total:todas.length,lote}))}
 return salida.sort((a,b)=>b.t-a.t).slice(0,100)}
 
@@ -318,14 +319,14 @@ let fincas={},fincaPuesta='';try{fincas=JSON.parse(localStorage.getItem('fincas'
 function ponerFinca(){const i=((actual.nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().match(/^[A-Za-z]{2,}/)||[''])[0].toLowerCase(),f=fincas[i]||'';
 if(!I.finca.value||I.finca.value===fincaPuesta){I.finca.value=actual.finca=fincaPuesta=f}}
 // Tras guardar, el formulario queda en blanco y arriba se ve lo último guardado.
-function mostrarUltimo(l){const c=$('ultimo');c.textContent='';const t=document.createElement('b');t.textContent='Guardado: N° '+dos(l.n)+' · '+(l.datos.nombre||l.datos.variedad||'Sin nombre');
+function mostrarUltimo(l){const c=$('ultimo');c.textContent='';const t=document.createElement('b');t.textContent='Guardado: N° '+numL(l.n,l.anio)+' · '+(l.datos.nombre||l.datos.variedad||'Sin nombre');
 const a=document.createElement('div');a.className='acciones';a.style.marginTop='8px';
 [['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Abrir','alt',()=>abrir(l)]].forEach(([x,cl,fn])=>{const b=document.createElement('button');b.textContent=x;b.className=cl;b.onclick=fn;a.append(b)});
 c.append(t,a);c.hidden=false}
 function abrir(l){if(sucio()&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
-actual=l?{...l.datos,_id:l.id,_n:l.n}:{};original=l?{...l.datos}:{};
+actual=l?{...l.datos,_id:l.id,_n:l.n,_a:l.anio}:{};original=l?{...l.datos}:{};
 ['secado','fir'].forEach(k=>{I[k].type=!actual[k]||fechaISO(actual[k])?'date':'text'}); // una fecha que no se entiende se deja como texto
-campos.forEach(k=>I[k].value=(k==='secado'||k==='fir'?fechaISO(actual[k])||actual[k]:actual[k])||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Editando lote N° '+dos(l.n):'';$('guardar').textContent=l?'Guardar cambios':'Guardar lote';$('cancelar').hidden=!l;$('cual').hidden=!l;$('borrar').hidden=!l;conteo(l);calc();fincaPuesta='';$('ultimo').hidden=true;ver('lote')}
+campos.forEach(k=>I[k].value=(k==='secado'||k==='fir'?fechaISO(actual[k])||actual[k]:actual[k])||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Editando lote N° '+numL(l.n,l.anio):'';$('guardar').textContent=l?'Guardar cambios':'Guardar lote';$('cancelar').hidden=!l;$('cual').hidden=!l;$('borrar').hidden=!l;conteo(l);calc();fincaPuesta='';$('ultimo').hidden=true;ver('lote')}
 async function guardar(){
 if(!lleno(actual)){aviso('Llena los datos del lote.');return false}
 if(actual._id&&!pendiente().length)return true;
@@ -471,11 +472,11 @@ for(const[nombre,texto]of archivos){const n=enc.encode(nombre),d=enc.encode(text
 partes.push(new Uint8Array([...u32(0x04034b50),...com]),n,d);indice.push(new Uint8Array([...u32(0x02014b50),...u16(20),...com,...u16(0),...u16(0),...u16(0),...u32(0),...u32(pos)]),n);pos+=30+n.length+d.length}
 const tam=indice.reduce((a,x)=>a+x.length,0);
 return new Blob([...partes,...indice,new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(archivos.length),...u16(archivos.length),...u32(tam),...u32(pos),...u16(0)])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
-const COLUMNAS=[['N°',7],['PP',9],['PG',9],['NOMBRE',28],['FINCA',24],['VARIEDAD',15],['PROCESO',13],['PERGAMINO / BELLOTA',14],['CANTIDAD (lb)',13],['VERDE APROX. (lb)',13],['MERMA (%)',11],['HUMEDAD (%)',11],['DENSIDAD (KG/HL)',13],['VECES CATADO',10],['PUNTAJE',10]];
+const COLUMNAS=[['N°',7],['AÑO',7],['PP',9],['PG',9],['NOMBRE',28],['FINCA',24],['VARIEDAD',15],['PROCESO',13],['PERGAMINO / BELLOTA',14],['CANTIDAD (lb)',13],['VERDE APROX. (lb)',13],['MERMA (%)',11],['HUMEDAD (%)',11],['DENSIDAD (KG/HL)',13],['VECES CATADO',10],['PUNTAJE',10]];
 function filaExcel(l){const t=l.datos,n=k=>{const v=num(String(t[k]||'').replace('%',''));return isNaN(v)?null:v},txt=v=>v||'';
 const m=n('muestra'),v=n('pilado'),lb=n('lote');let o=n('oro');if(o===null&&v!==null)o=v-['malla','mano','densi'].reduce((a,k)=>a+(n(k)||0),0);
 const vale=m>0&&v!==null&&v<=m&&o>=0&&o<=v,dec=(x,s)=>x===null?'':{v:x,s};
-return[l.n,txt(t.pp),txt(t.pg),txt(t.nombre),txt(t.finca),txt(t.variedad),txt(t.proceso),t.tipo||'Pergamino',dec(lb,3),vale&&lb>0?{v:lb*o/m,s:3}:'',vale?{v:1-o/m,s:4}:'',dec(n('hum2')??n('hum1'),5),dec(n('kghl'),5),l.catas,dec(l.puntaje?Number(l.puntaje):null,2)]}
+return[l.n,l.anio||new Date(l.creado||Date.now()).getFullYear(),txt(t.pp),txt(t.pg),txt(t.nombre),txt(t.finca),txt(t.variedad),txt(t.proceso),t.tipo||'Pergamino',dec(lb,3),vale&&lb>0?{v:lb*o/m,s:3}:'',vale?{v:1-o/m,s:4}:'',dec(n('hum2')??n('hum1'),5),dec(n('kghl'),5),l.catas,dec(l.puntaje?Number(l.puntaje):null,2)]}
 function libro(lotes){const celda=(x,c,f)=>{const s=typeof x==='object'?x.s:2,v=typeof x==='object'?x.v:x,r=' r="'+colX(c)+f+'"';
 return typeof v==='number'?'<c'+r+' s="'+s+'"><v>'+v+'</v></c>':'<c'+r+' s="'+s+'" t="inlineStr"><is><t>'+xml(v)+'</t></is></c>'};
 const fila=(vals,f,alto)=>'<row r="'+f+'"'+(alto?' ht="'+alto+'" customHeight="1"':'')+'>'+vals.map((x,c)=>celda(x,c,f)).join('')+'</row>';
@@ -495,12 +496,12 @@ function bajarExcel(lotes,nombre){const u=URL.createObjectURL(libro(lotes)),a=do
 // --- búsqueda ---
 const elegidos=new Map();let vistos=[],turno=0;
 function pintarSeleccion(){$('seleccion').hidden=!elegidos.size;$('cuantos').textContent=elegidos.size+(elegidos.size===1?' lote elegido':' lotes elegidos')}
-const enOrden=()=>[...elegidos.values()].sort((a,b)=>a.n-b.n);
+const enOrden=()=>[...elegidos.values()].sort(porNumero);
 function fila(l){const t=l.datos,c=document.createElement('div');c.className='carta lote';
 const k=document.createElement('input');k.type='checkbox';k.checked=elegidos.has(l.id);k.setAttribute('aria-label','Elegir lote '+l.n);k.onchange=()=>{k.checked?elegidos.set(l.id,l):elegidos.delete(l.id);pintarSeleccion()};
 const b=document.createElement('button');b.className='abrir';
 const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
-const m=document.createElement('small');m.textContent=[l.n?'N° '+dos(l.n):'Sin enviar',t.finca,l.catas&&veces(l.catas),l.puntaje&&l.puntaje+' pts',t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
+const m=document.createElement('small');m.textContent=[l.n?'N° '+numL(l.n,l.anio):'Sin enviar',t.finca,l.catas&&veces(l.catas),l.puntaje&&l.puntaje+' pts',t.pp&&'PP '+t.pp,t.pg&&'PG '+t.pg,t.proceso,t.lote&&t.lote+' lb',verde(t)&&'verde '+verde(t)].filter(Boolean).join(' · ');
 b.append(s,m);b.onclick=()=>abrir(l);
 const a=document.createElement('div');a.className='acciones';
 [['Editar','alt',()=>abrir(l)],['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Eliminar','rojo',()=>eliminar(l)]].forEach(([x,cl,fn])=>{const n=document.createElement('button');n.textContent=x;n.className=cl;n.onclick=fn;a.append(n)});
@@ -531,6 +532,7 @@ $('excel').onclick=async()=>{try{const ids=enOrden().map(l=>l.id),j=await api('l
 $('todos').onclick=()=>{vistos.forEach(l=>elegidos.set(l.id,l));$('lista').querySelectorAll('input[type=checkbox]').forEach(k=>k.checked=true);pintarSeleccion()};
 $('verfinca').onclick=async()=>{const box=$('porfinca');if(!box.hidden){box.hidden=true;$('verfinca').textContent='Resumen por finca';return}
 try{const j=await api('resumen'),n=x=>x.toLocaleString('es-PA',{maximumFractionDigits:0});box.textContent='';
+(j.anios||[]).forEach(([a,c])=>{const d=document.createElement('div'),b=document.createElement('b');d.className='carta';b.textContent=c+(c===1?' lote ingresado en ':' lotes ingresados en ')+a;d.append(b);box.append(d)});
 j.fincas.forEach(r=>{const d=document.createElement('div'),b=document.createElement('b'),t=document.createElement('div');d.className='carta';b.textContent=r.finca;t.className='tri';
 [[r.lotes,r.lotes===1?'lote':'lotes'],[n(r.lb),'lb perg./bellota'],[n(r.oroLb),'lb verde aprox.']].forEach(([v,e])=>{const sp=document.createElement('span'),g=document.createElement('b');g.textContent=v;sp.append(g,e);t.append(sp)});d.append(b,t);box.append(d)});
 if(!j.fincas.length)box.textContent='Todavía no hay lotes.';box.hidden=false;$('verfinca').textContent='Ocultar resumen'}catch(e){aviso(e.message)}};
@@ -538,7 +540,7 @@ $('todoexcel').onclick=async()=>{const b=$('todoexcel');b.disabled=true;try{let 
 bajarExcel(todo,'respaldo-garrido-'+hoy()+'.xlsx')}catch(e){aviso(e.message)}b.textContent='Descargar todo en Excel';b.disabled=false};
 function pintarPapelera(j){const box=$('papelera');box.textContent='';
 j.lotes.forEach(l=>{const d=document.createElement('div'),t=document.createElement('b'),m=document.createElement('div'),b=document.createElement('button');d.className='carta';
-t.textContent=l.datos.nombre||l.datos.variedad||'Sin nombre';m.textContent=['N° '+dos(l.n),l.datos.pp&&'PP '+l.datos.pp,'eliminado '+cuando(l.borrado)].filter(Boolean).join(' · ');b.textContent='Recuperar';b.className='ancho';
+t.textContent=l.datos.nombre||l.datos.variedad||'Sin nombre';m.textContent=['N° '+numL(l.n,l.anio),l.datos.pp&&'PP '+l.datos.pp,'eliminado '+cuando(l.borrado)].filter(Boolean).join(' · ');b.textContent='Recuperar';b.className='ancho';
 b.onclick=async()=>{b.disabled=true;try{pintarPapelera(await api('recuperar',{id:l.id}));aviso('Lote recuperado.')}catch(e){aviso(e.message);b.disabled=false}};d.append(t,m,b);box.append(d)});
 if(!j.lotes.length)box.textContent='La papelera está vacía.'}
 $('verpapelera').onclick=()=>api('papelera').then(pintarPapelera).catch(e=>aviso(e.message));
@@ -546,9 +548,9 @@ $('sueltas').onclick=()=>etiquetas(enOrden());
 $('labpdf').onclick=()=>laboratorio(enOrden());
 $('limpiar').onclick=()=>{elegidos.clear();pintarSeleccion();buscar().catch(e=>aviso(e.message))};
 const volverALotes=()=>{actual={};original={};ver('buscar');cargarOpciones().then(()=>buscar()).catch(e=>aviso(e.message))};
-$('guardar').onclick=async()=>{$('guardar').disabled=true;const editando=!!actual._id;try{const r=await guardar();if(r==='pendiente'){actual={};original={};abrir(null);aviso('Sin internet: guardado en este teléfono. Se enviará solo.')}else if(r){const l={id:actual._id,n:actual._n,catas:Number(original.cata)||1,datos:{...original}};
-if(editando){volverALotes();aviso('Cambios guardados en el lote N° '+dos(l.n)+'.')}
-else{actual={};original={};abrir(null);mostrarUltimo(l);I.pp.focus({preventScroll:true});aviso('Lote N° '+dos(l.n)+' guardado.')}}}catch(e){aviso('No se guardó: '+e.message)}$('guardar').disabled=false};
+$('guardar').onclick=async()=>{$('guardar').disabled=true;const editando=!!actual._id;try{const r=await guardar();if(r==='pendiente'){actual={};original={};abrir(null);aviso('Sin internet: guardado en este teléfono. Se enviará solo.')}else if(r){const l={id:actual._id,n:actual._n,anio:actual._a,catas:Number(original.cata)||1,datos:{...original}};
+if(editando){volverALotes();aviso('Cambios guardados en el lote N° '+numL(l.n,l.anio)+'.')}
+else{actual={};original={};abrir(null);mostrarUltimo(l);I.pp.focus({preventScroll:true});aviso('Lote N° '+numL(l.n,l.anio)+' guardado.')}}}catch(e){aviso('No se guardó: '+e.message)}$('guardar').disabled=false};
 $('cancelar').onclick=()=>{if(sucio()&&!confirm('¿Descartar los cambios?'))return;volverALotes()};
 $('venta').onclick=()=>delForm(etiquetas);
 $('analisis').onclick=()=>delForm(laboratorio);
@@ -578,7 +580,7 @@ try{if(leerCola().some(x=>x.id===id))throw new Error(SINRED);const j=await api('
 catch(e){if(e.message!==SINRED)throw e;const l=lotesLocales().find(x=>x.id===id);encolarCata({tipo:'catar',id,cid,ficha,nombre:l?.datos.nombre||'un lote'});aviso('Sin internet: la cata queda en este teléfono y se envía sola.');return{espera:true}}}
 function tarjetaCata(x){const l=x.lote,t=l.datos,c=document.createElement('div');c.className='carta';
 const s=document.createElement('strong');s.textContent=t.nombre||t.variedad||'Sin nombre';
-const m=document.createElement('div');m.textContent=[l.n?'N° '+dos(l.n):'Lote sin enviar',t.pp&&'PP '+t.pp,t.proceso,cuando(x.t).slice(11),x.nota].filter(Boolean).join(' · ');
+const m=document.createElement('div');m.textContent=[l.n?'N° '+numL(l.n,l.anio):'Lote sin enviar',t.pp&&'PP '+t.pp,t.proceso,cuando(x.t).slice(11),x.nota].filter(Boolean).join(' · ');
 const v=document.createElement('div');v.className='big';v.textContent=veces(x.vez);
 const b=document.createElement('button');b.textContent='Volver a catar';b.className='ancho';
 b.onclick=async()=>{b.disabled=true;try{if(await catar(l.id))await verCatas()}catch(e){aviso(e.message)}b.disabled=false};
@@ -639,7 +641,7 @@ function pintarCrop(res,enEspera){const box=$('crop');box.textContent='';box.hid
 const nuevo=(tag,t,clase)=>{const n=document.createElement(tag);if(t)n.textContent=t;if(clase)n.className=clase;return n};
 box.append(nuevo('h2','De Cropster'));
 res.filas.forEach((r,i)=>{const x=deCrop[i],d=nuevo('div','','carta');d.append(nuevo('b',x.pp+' · '+x.nombre),nuevo('div',(x.catador||'Sin catador')+' · '+(r.puntaje===undefined?'sin puntaje':Number(r.puntaje).toFixed(2))));
-x.id='';const libres=r.opciones.filter(o=>!o.ya),nom=o=>'N° '+dos(o.n)+' · '+o.nombre;
+x.id='';const libres=r.opciones.filter(o=>!o.ya),nom=o=>'N° '+numL(o.n,o.anio)+' · '+o.nombre;
 if(r.puntaje===undefined)d.append(nuevo('div','No se importa: no tiene puntaje final.','al'));
 else if(!r.opciones.length)d.append(nuevo('div','No hay ningún lote con ese PP en la app.','al'));
 else if(!libres.length)d.append(nuevo('div','Ya estaba guardado.'));
@@ -671,7 +673,7 @@ $('resumen').textContent=j.lotes.length+(j.lotes.length===1?' lote ingresado':' 
 $('diaventa').hidden=$('dialab').hidden=!delDia.length;
 j.lotes.forEach(l=>box.append(fila(l)));
 if(j.catas.length){const h=document.createElement('h2');h.textContent='Vueltos a catar';box.append(h);
-j.catas.forEach(c=>{const x=document.createElement('div');x.className='carta';x.textContent=hora(c.t)+' · N° '+c.n+' · '+c.lote+(c.nota?' · '+c.nota:'');box.append(x)})}
+j.catas.forEach(c=>{const x=document.createElement('div');x.className='carta';x.textContent=hora(c.t)+' · N° '+numL(c.n,c.anio)+' · '+c.lote+(c.nota?' · '+c.nota:'');box.append(x)})}
 if(!j.lotes.length&&!j.catas.length)box.textContent='No hay movimientos este día.'}
 function moverDia(s){const[a,m,d]=($('dia').value||hoy()).split('-').map(Number);$('dia').value=new Date(a,m-1,d+s).toLocaleDateString('en-CA');verDia().catch(e=>aviso(e.message))}
 $('antes').onclick=()=>moverDia(-1);$('despues').onclick=()=>moverDia(1);
