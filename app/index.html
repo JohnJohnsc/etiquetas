@@ -237,12 +237,11 @@ rows.forEach(([k,g])=>{const tr=$('tab').insertRow();[k,f(g/m*100)+' %',lot>0?f(
 }
 // --- alertas: avisan, pero dejan guardar ---
 function alertas(t){const lista=[],marcar=new Set(),n=k=>num(String(t[k]||'').replace('%',''));
-['hum1','hum2'].forEach(k=>{const h=n(k);if(!isNaN(h)&&(h<10||h>12)){marcar.add(k);if(!lista.length)lista.push('Humedad fuera de rango (10 a 12 %)')}});
 const m=n('muestra'),v=n('pilado'),o=n('oro');
 if(v>m){marcar.add('pilado');lista.push('El peso pilado es mayor que la muestra')}
 if(o>v){marcar.add('oro');lista.push('El peso en oro es mayor que el pilado')}
 const d=diasEntre(t);if(d!==null&&d<0){marcar.add('fir');lista.push('El reposo está antes del inicio de secado')}
-['hum1','hum2','pilado','oro','fir'].forEach(k=>I[k].classList.toggle('mal',marcar.has(k)));
+['pilado','oro','fir'].forEach(k=>I[k].classList.toggle('mal',marcar.has(k)));
 const box=$('alertas');box.textContent='';lista.forEach(x=>{const p=document.createElement('p');p.className='al';p.textContent='⚠ '+x;box.append(p)})}
 // --- sin internet: lo guardado espera en este teléfono y se envía solo ---
 const SINRED='Sin conexión a internet.';
