@@ -135,12 +135,6 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <button id="mascatas" class="alt ancho" hidden>Ver más</button>
 </section>
 
-<section id="v-nuevos" hidden>
-<label>Día<input id="fnuevos" type="date"></label>
-<h2 id="tnuevos">Lotes de hoy</h2>
-<div id="bnuevos" hidden><button id="nventa" class="ancho">Etiquetas de cata (PDF)</button><button id="nlab" class="alt ancho">Análisis (PDF)</button><button id="nexcel" class="alt ancho">Excel (.xlsx)</button></div>
-<div id="listanuevos" style="margin-top:12px"></div>
-</section>
 <section id="v-dia" hidden>
 <label>Día<input id="dia" type="date"></label>
 <div class="acciones" style="margin-top:8px"><button id="antes" class="alt">Día anterior</button><button id="despues" class="alt">Día siguiente</button></div>
@@ -172,7 +166,6 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <nav>
 <button data-v="buscar" aria-current="page">Lotes</button>
 <button data-v="lote">Nuevo lote</button>
-<button data-v="nuevos">Hoy</button>
 <button data-v="catas">Catas</button>
 <button data-v="dia">Historial</button>
 <button data-v="admin" hidden>Admin</button>
@@ -325,7 +318,7 @@ if(!r.ok)throw new Error(j.error||'Error '+r.status);return j}
 const nuevoId=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
 const pendiente=()=>campos.filter(k=>(actual[k]||'')!==(original[k]||''));
 const sucio=()=>lleno(actual)&&pendiente().length>0;
-function ver(v){['buscar','lote','nuevos','catas','dia','admin'].forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));window.scrollTo(0,0)}
+function ver(v){['buscar','lote','catas','dia','admin'].forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));window.scrollTo(0,0)}
 // La finca se llena sola según las iniciales del nombre del café.
 let fincas={},fincaPuesta='';try{fincas=JSON.parse(localStorage.getItem('fincas'))||{}}catch(e){}
 function ponerFinca(){const i=((actual.nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().match(/^[A-Za-z]{2,}/)||[''])[0].toLowerCase(),f=fincas[i]||'';
@@ -360,7 +353,7 @@ if(elegidos.has(j.id))elegidos.set(j.id,j);
 buscar().catch(()=>{});return true}
 async function eliminar(l){
 if(!confirm('¿Eliminar '+(l.datos.nombre||l.datos.variedad||'este lote')+'? Se quita para todos.'))return;
-try{await api('borrar',{id:l.id});elegidos.delete(l.id);if(actual._id===l.id){actual={};original={};ver('buscar')}pintarSeleccion();await buscar();if(!$('v-dia').hidden)await verDia();if(!$('v-nuevos').hidden)await verNuevos();aviso('Lote eliminado.')}catch(e){aviso(e.message)}}
+try{await api('borrar',{id:l.id});elegidos.delete(l.id);if(actual._id===l.id){actual={};original={};ver('buscar')}pintarSeleccion();await buscar();if(!$('v-dia').hidden)await verDia();aviso('Lote eliminado.')}catch(e){aviso(e.message)}}
 // --- PDF ---
 function bajar(d,nombre){const u=URL.createObjectURL(d.output('blob')),a=document.createElement('a');a.href=u;a.download=nombre;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
 function etiquetas(lotes){if(!lotes.length)return;
@@ -705,17 +698,6 @@ j.lotes.forEach(l=>box.append(fila(l)));
 if(j.catas.length){const h=document.createElement('h2');h.textContent='Vueltos a catar';box.append(h);
 j.catas.forEach(c=>{const x=document.createElement('div');x.className='carta';x.textContent=hora(c.t)+' · N° '+numL(c.n,c.anio)+' · '+c.lote+(c.nota?' · '+c.nota:'');box.append(x)})}
 if(!j.lotes.length&&!j.catas.length)box.textContent='No hay movimientos este día.'}
-// --- los lotes añadidos en un día ---
-let nuevos=[],turnoNuevos=0;
-async function verNuevos(){const v=$('fnuevos').value||hoy(),n=++turnoNuevos,[a,m,d]=v.split('-').map(Number),ini=new Date(a,m-1,d).getTime(),fin=new Date(a,m-1,d+1).getTime();$('fnuevos').value=v;
-const j=await api('dia',{ini,fin}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;return{lotes:lotesLocales().filter(l=>l.creado>=ini&&l.creado<fin)}});if(n!==turnoNuevos)return;
-nuevos=j.lotes;const box=$('listanuevos'),k=nuevos.length,cuando_=v===hoy()?'hoy':'el '+v.split('-').reverse().join('-');box.textContent='';
-$('tnuevos').textContent=k+(k===1?' lote añadido ':' lotes añadidos ')+cuando_;$('bnuevos').hidden=!k;
-nuevos.forEach(l=>box.append(fila(l)));if(!k)box.textContent='No se añadieron lotes este día.'}
-$('fnuevos').onchange=()=>verNuevos().catch(e=>aviso(e.message));
-$('nventa').onclick=()=>etiquetas(nuevos);
-$('nlab').onclick=()=>laboratorio(nuevos);
-$('nexcel').onclick=()=>{bajarExcel(nuevos,'lotes-garrido-'+$('fnuevos').value+'.xlsx');api('exportar',{ids:nuevos.map(l=>l.id),tipo:'Excel'}).catch(()=>{})};
 function moverDia(s){const[a,m,d]=($('dia').value||hoy()).split('-').map(Number);$('dia').value=new Date(a,m-1,d+s).toLocaleDateString('en-CA');verDia().catch(e=>aviso(e.message))}
 $('antes').onclick=()=>moverDia(-1);$('despues').onclick=()=>moverDia(1);
 $('dia').onchange=()=>verDia().catch(e=>aviso(e.message));
@@ -740,7 +722,6 @@ window.addEventListener('hashchange',()=>{if(location.hash==='#admin')abrirAdmin
 $('maslog').onclick=()=>registro(true).catch(e=>aviso(e.message));
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{const v=b.dataset.v;
 if(v==='lote'){abrir(null);return}ver(v);
-if(v==='nuevos'){$('fnuevos').value=hoy();verNuevos().catch(e=>aviso(e.message))}
 if(v==='buscar')cargarOpciones().then(()=>buscar()).catch(e=>aviso(e.message));
 if(v==='catas')verCatas().catch(e=>aviso(e.message));
 if(v==='dia')verDia().catch(e=>aviso(e.message));
@@ -762,7 +743,7 @@ cargarOpciones().catch(()=>{});
 $('refrescar').onclick=async()=>{const b=$('refrescar');if(b.disabled)return;b.disabled=true;b.classList.add('girando');
 try{await api('opciones');await enviarCola();await enviarCatas();await sincronizarCrop();await bajarCopia();
 const r=await fetch('./',{cache:'no-store'});if(r.ok&&version!==null&&await r.text()!==version&&!sucio()&&!elegidos.size&&$('crop').hidden){location.reload();return}
-await cargarOpciones();await buscar();if(!$('v-catas').hidden)await verCatas();if(!$('v-dia').hidden)await verDia();if(!$('v-nuevos').hidden)await verNuevos();if(!$('v-admin').hidden&&clave)await registro();
+await cargarOpciones();await buscar();if(!$('v-catas').hidden)await verCatas();if(!$('v-dia').hidden)await verDia();if(!$('v-admin').hidden&&clave)await registro();
 aviso('Actualizado.')}catch(e){aviso(e.message)}b.disabled=false;b.classList.remove('girando')};
 pintarCola();pintarEspera();const sincronizar=()=>enviarCola().then(enviarCatas).then(sincronizarCrop).then(bajarCopia);sincronizar();window.addEventListener('online',sincronizar);setInterval(sincronizar,30000);
 buscar().catch(e=>{if(clave&&e.message!==SINRED){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
