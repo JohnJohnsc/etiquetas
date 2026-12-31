@@ -367,7 +367,7 @@ function planillaPDF(items){const d=new window.jspdf.jsPDF({unit:'mm',format:'le
 const texto=(s,x,y,tam,o={})=>{d.setFont(o.f||'helvetica',o.n?'bold':o.i?'italic':'normal');d.setFontSize(tam);d.setTextColor(o.gris||0);s=String(s);const esp=o.esp||0,ancho=()=>d.getTextWidth(s)+esp*(s.length-1);
 let z=tam;while(o.max&&z>5&&ancho()>o.max)d.setFontSize(z-=.5);const w=ancho();d.text(s,o.al==='c'?x-w/2:o.al==='r'?x-w:x,y,{charSpace:esp});d.setTextColor(0)};
 const raya=(x1,y1,x2,y2,g=0,gris=0)=>{d.setLineWidth(g||.15);d.setDrawColor(gris);d.line(x1,y1,x2,y2);d.setDrawColor(0)};
-const filas=[...ATRIB,['uniformidad','Uniformidad'],['limpia','Taza limpia'],['dulzor','Dulzor'],['defectos','Defectos (restan)'],['total','TOTAL']];
+const filas=[...ATRIB.slice(0,6),['uniformidad','Uniformidad'],['limpia','Taza limpia'],['dulzor','Dulzor'],['defectos','Defectos'],ATRIB[6],['total','PUNTUACIÓN FINAL']];
 const celda=(p,k)=>{if(!p)return'';if(k==='total')return Number(p.puntaje).toFixed(2);if(k==='defectos'){const n=2*(p.leves||0)+4*(p.graves||0);return n?'-'+n:'0'}
 if(['uniformidad','limpia','dulzor'].includes(k))return p[k]===undefined?'':(2*p[k]).toFixed(2);return p[k]===undefined?'':Number(p[k]).toFixed(2)};
 items.forEach(x=>{const ps=x?x.planillas:[],t=x?x.lote.datos:{};
@@ -400,7 +400,7 @@ const poligono=rs=>rs.forEach((r,i)=>{const a=punto(i,r),b=punto((i+1)%n,rs[(i+1
 d.setLineWidth(.12);d.setDrawColor(190);[1,2,3,4].forEach(k=>poligono(Array(n).fill(R*k/4)));ATRIB.forEach((a,i)=>{const p=punto(i,R);d.line(rx,cy,p[0],p[1])});d.setDrawColor(0);
 const perfil=ATRIB.map(([k])=>Number(medianaDe(ps.map(p=>p[k]))||0));
 if(x&&perfil.every(v=>v>0)){d.setLineWidth(.8);poligono(perfil.map(v=>R*Math.max(0,Math.min(1,(v-6)/4))));perfil.forEach((v,i)=>{const p=punto(i,R*Math.max(0,Math.min(1,(v-6)/4)));d.setFillColor(0);d.circle(p[0],p[1],.9,'F')})}
-ATRIB.forEach(([k,e],i)=>{const p=punto(i,R+4),c=Math.cos(-Math.PI/2+i*2*Math.PI/n);texto(e==='Fragancia / Aroma'?'Aroma':e==='Puntaje catador'?'Catador':e,p[0],p[1]+1.2,7,{al:Math.abs(c)<.2?'c':c>0?'l':'r',gris:60})});
+ATRIB.forEach(([k,e],i)=>{const p=punto(i,R+4),c=Math.cos(-Math.PI/2+i*2*Math.PI/n);texto(e==='Puntaje catador'?'Catador':e,p[0],p[1]+1.2,7,{al:Math.abs(c)<.2?'c':c>0?'l':'r',gris:60})});
 // notas de cata
 texto('NOTAS DE CATA',X,247,7.5,{n:true,esp:1.2});raya(X,249,X+W,249,.3);
 const notas=x?grupo.filter(p=>p.comentario).map(p=>(p.catador||'Catador')+': '+p.comentario).concat(x.nota?[x.nota]:[]):[];
@@ -554,13 +554,15 @@ $('analisis').onclick=()=>delForm(laboratorio);
 $('borrar').onclick=()=>eliminar({id:actual._id,n:actual._n,datos:original});
 // --- catas ---
 // Planilla SCAA: el total se calcula solo.
-const ATRIB=[['aroma','Fragancia / Aroma'],['sabor','Sabor'],['regusto','Sabor residual'],['acidez','Acidez'],['cuerpo','Cuerpo'],['balance','Balance'],['general','Puntaje catador']];
+const ATRIB=[['aroma','Aroma'],['sabor','Sabor'],['regusto','Sabor residual'],['acidez','Acidez'],['cuerpo','Cuerpo'],['balance','Balance'],['general','Puntaje catador']];
 const PORTAZA=[['uniformidad','Uniformidad (tazas bien)',5],['limpia','Limpias (tazas bien)',5],['dulzor','Dulzor (tazas bien)',5],['leves','Tazas con defecto leve (−2)',0],['graves','Tazas con rechazo (−4)',0]];
 const CAMPOSF=[...ATRIB.map(x=>x[0]),...PORTAZA.map(x=>x[0]),'catador','comentario'],F_={};
 function campoF(k,t,n,full){const l=document.createElement('label');l.textContent=t;if(full)l.className='full';l.append(n);$('ficha-c').append(l);F_[k]=n;n.onchange=totalF}
 const opcion=(sel,v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.append(o)};
-ATRIB.forEach(([k,t])=>{const n=document.createElement('select');opcion(n,'','—');for(let v=10;v>=6;v-=.25)opcion(n,v,v.toFixed(2));campoF(k,t,n,k==='general')});
+const campoPuntos=([k,t])=>{const n=document.createElement('select');opcion(n,'','—');for(let v=10;v>=6;v-=.25)opcion(n,v,v.toFixed(2));campoF(k,t,n,k==='general')};
+ATRIB.filter(x=>x[0]!=='general').forEach(campoPuntos);
 PORTAZA.forEach(([k,t,d])=>{const n=document.createElement('select');for(let v=0;v<=5;v++)opcion(n,v,d?v+' de 5':v+' tazas');campoF(k,t,n)});
+campoPuntos(ATRIB.find(x=>x[0]==='general'));
 ['catador','comentario'].forEach(k=>{const n=document.createElement('input');n.maxLength=200;campoF(k,k==='catador'?'Catador':'Comentario',n,true)});
 const totalDe=()=>ATRIB.some(([k])=>!F_[k].value)?null:ATRIB.reduce((a,[k])=>a+Number(F_[k].value),0)+2*(Number(F_.uniformidad.value)+Number(F_.limpia.value)+Number(F_.dulzor.value)-Number(F_.leves.value))-4*Number(F_.graves.value);
 function totalF(){const v=totalDe(),n=ATRIB.filter(([k])=>!F_[k].value).length;$('ficha-total').textContent=v===null?'Faltan '+n+' de 7 puntos':'Total: '+Math.max(0,v).toFixed(2)}
