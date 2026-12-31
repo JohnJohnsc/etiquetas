@@ -48,7 +48,7 @@ const mediana = l => {
 const anioDe = t => new Date(t - 5 * 3600e3).getUTCFullYear();
 const VARIEDADES = ["EV", "EB", "SL-28", "PACAMARA", "CATUAI", "CRIOLLO", "RUMESUDAN", "MOKKA", "MOKKITA", "GEISHA"];
 // La casilla de cada lote sale de su variedad; si está vacía, se busca en el nombre.
-const REGLAS = [["MOKKITA", /\bmo(k|c|kk|cc)ita/], ["MOKKA", /\bmo(k|c|kk|cc|ch)a\b/], ["GEISHA", /\bge[i]?sha/], ["PACAMARA", /pacamara/], ["CATUAI", /catuai/], ["CRIOLLO", /criollo/], ["RUMESUDAN", /r[uo]me ?sudan/], ["SL-28", /\bsl ?28/], ["EV", /\b(pal|pe|vol|ve|mg|me|mv|lr|le)?ev(lote)?(?![a-z])|green ?(tip|type)/], ["EB", /\b(pal|pe|vol|ve|mg|me|mv|lr|le)?eb(lote)?(?![a-z])|brown ?(tip|type)/]];
+const REGLAS = [["MOKKITA", /\bmo(k|c|kk|cc)ita/], ["MOKKA", /\bmo(k|c|kk|cc|ch)a\b/], ["GEISHA", /\bge[i]?sha/], ["PACAMARA", /pacamara/], ["CATUAI", /catuai/], ["CRIOLLO", /criollo/], ["RUMESUDAN", /r[uo]me ?sudan/], ["SL-28", /\bsl ?28/], ["EV", /\b(pal|pe|vol|ve|mg|me|mv|lr|le)?e ?v(lote)?(?![a-z])|green ?(tip|type)/], ["EB", /\b(pal|pe|vol|ve|mg|me|mv|lr|le)?e ?b(lote)?(?![a-z])|brown ?(tip|type)/]];
 const casillaDe = d => {
   // Primero la variedad escrita; si no se reconoce, el código que venga en el nombre.
   for (const x of [d.variedad, d.nombre]) {
