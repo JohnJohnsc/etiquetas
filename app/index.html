@@ -121,6 +121,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 </section>
 
 <section id="v-catas" hidden>
+<button id="enblanco" class="alt ancho" style="margin:0 0 10px">Plantilla en blanco (PDF)</button>
 <button id="cropbtn" class="alt ancho" style="margin:0 0 10px">Importar de Cropster</button>
 <input id="cropfile" type="file" accept=".xls,.xlsx" hidden>
 <div id="crop" hidden></div>
@@ -360,6 +361,38 @@ api('exportar',{ids:lotes.map(l=>l.id),tipo:lotes.length===1?'una etiqueta':'eti
 function laboratorio(lotes){if(!lotes.length)return;const g=$('tamano');g.returnValue='';
 g.onclose=()=>{if(g.returnValue==='carta')analisisCarta(lotes);if(g.returnValue==='mini')analisisMini(lotes);if(g.returnValue==='llena')analisisMini(lotes,true)};g.showModal()}
 // Etiqueta de 7 cm de ancho × 8 cm de alto, 9 por hoja carta, a tamaño real.
+// Planilla de cata con el logo: una hoja carta por café, con una columna por catador. Sin datos sale en blanco para llenar a mano.
+function planillaPDF(items){const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),X=12,W=191.9,C0=61.9,C=26;let primera=true;
+const texto=(s,x,y,tam,negrita,al,max)=>{d.setFont('helvetica',negrita?'bold':'normal');d.setFontSize(tam);let z=tam;s=String(s);while(max&&z>5&&d.getTextWidth(s)>max)d.setFontSize(z-=.5);d.text(s,x,y,{align:al||'left'})};
+const filas=[...ATRIB,['uniformidad','Uniformidad'],['limpia','Taza limpia'],['dulzor','Dulzor'],['defectos','Defectos (restan)'],['total','TOTAL']];
+const celda=(p,k)=>{if(!p)return'';if(k==='total')return Number(p.puntaje).toFixed(2);if(k==='defectos'){const n=2*(p.leves||0)+4*(p.graves||0);return n?'-'+n:'0'}
+if(['uniformidad','limpia','dulzor'].includes(k))return p[k]===undefined?'':(2*p[k]).toFixed(2);return p[k]===undefined?'':Number(p[k]).toFixed(2)};
+items.forEach(x=>{const ps=x?x.planillas:[],t=x?x.lote.datos:{};
+for(let ini=0;ini<Math.max(1,ps.length);ini+=5){if(!primera)d.addPage();primera=false;const grupo=ps.slice(ini,ini+5);
+d.addImage(LOGO,'PNG',X,8,46,31.3,'logo','FAST');texto('HOJA DE CATA',X+W,21,20,true,'right');texto('Protocolo SCAA',X+W,28,11,false,'right');
+d.setLineWidth(.6);d.line(X,43,X+W,43);d.setLineWidth(.2);
+if(x)texto(t.nombre||t.variedad||'Sin nombre',X+W/2,51,15,true,'center',W);else texto('Café:',X,51,12,true);
+if(!x)d.line(X+14,52,X+W,52);
+[['PP',t.pp],['PG',t.pg],['Finca',t.finca],['Variedad',t.variedad],['Proceso',t.proceso],['Lote N°',x&&x.lote.n?dos(x.lote.n):''],['N° de cata',x?dos(x.vez):''],['Fecha de cata',x?cuando(x.t).slice(0,10):'']].forEach(([e,v],i)=>{const cx=X+(i%2)*(W/2+3),cy=60+Math.floor(i/2)*7;
+texto(e,cx,cy,9,false);texto(v||'',cx+26,cy,10,true,'left',W/2-32);d.setDrawColor(170);d.line(cx+25,cy+1.5,cx+W/2-4,cy+1.5);d.setDrawColor(0)});
+let y=88;const H=9;
+d.setFillColor(230);d.rect(X,y,W,11,'F');texto('Atributo',X+3,y+7,10,true);
+for(let c=0;c<5;c++){const cx=X+C0+c*C;const p=grupo[c];texto(x?(p?p.catador||'Catador '+(ini+c+1):''):'Catador',cx+C/2,y+(x?7:4.5),x?9:7,true,'center',C-3)}
+const top=y;y+=11;
+filas.forEach(([k,e])=>{if(k==='total'){d.setFillColor(230);d.rect(X,y,W,H,'F')}texto(e,X+3,y+6,10,k==='total');
+for(let c=0;c<5;c++)texto(celda(grupo[c],k),X+C0+c*C+C/2,y+6,k==='total'?11:10,k==='total','center');d.line(X,y,X+W,y);y+=H});
+d.rect(X,top,W,y-top);for(let c=0;c<5;c++)d.line(X+C0+c*C,top,X+C0+c*C,y);
+y+=6;d.setLineWidth(.6);d.roundedRect(X+W/2-45,y,90,15,2,2,'S');d.setLineWidth(.2);
+const med=x&&ps.length?Number(medianaDe(ps.map(p=>p.puntaje))).toFixed(2):'';
+texto('MEDIANA',X+W/2-38,y+9.5,12,true);texto(med,X+W/2+38,y+10.5,20,true,'right');
+if(med)texto('('+ps.length+(ps.length===1?' puntaje)':' puntajes)'),X+W/2+48,y+9.5,8,false);
+y+=23;texto('Comentarios',X,y,11,true);y+=6;
+const notas=x?grupo.filter(p=>p.comentario).map(p=>(p.catador||'Catador')+': '+p.comentario).concat(x.nota?[x.nota]:[]):[];
+d.setFont('helvetica','normal');d.setFontSize(9);const lineas=notas.flatMap(n=>d.splitTextToSize(n,W));
+if(x)lineas.slice(0,8).forEach((l,i)=>d.text(l,X,y+i*4.6));else for(let i=0;i<3;i++)d.line(X,y+3+i*6,X+W,y+3+i*6);
+if(!x){texto('Atributos de 6 a 10 en pasos de 0.25. Uniformidad, taza limpia y dulzor: 2 puntos por taza (5 tazas).',X,267,8,false);texto('Defectos: taza con defecto leve resta 2; taza con rechazo resta 4.',X,271,8,false)}}});
+bajar(d,x0Nombre(items))}
+const x0Nombre=items=>!items[0]?'plantilla-de-cata-garrido.pdf':items.length>1?'catas-garrido-'+hoy()+'.pdf':'cata-'+(items[0].lote.datos.pp||items[0].lote.n)+'.pdf';
 function analisisMini(lotes,llena){const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),W=70,H=llena?89:80,alto=H/80,g2=llena?1.15:1,x0=(215.9-3*W)/2,y0=(279.4-3*H)/2;
 const txt=(v,px,py,tam,negrita,gris,op,max)=>{d.setFont('helvetica',negrita?'bold':'normal');let z=tam*g2;d.setFontSize(z);d.setTextColor(gris);const s=String(v);while(max&&z>3.5&&d.getTextWidth(s)>max)d.setFontSize(z-=.25);d.text(s,px,py,op);d.setTextColor(0)};
 const CAMPOS=[['pp','PP'],['pg','PG'],['variedad','Variedad'],['proceso','Proceso'],['ingreso','Ingreso'],['cata','N° de cata'],['tipo','Tipo'],['lote','Peso lote (lb)'],['muestra','Muestra (g)'],['pilado','Pilado (g)'],['malla','Malla 20 (g)'],['mano','De mano (g)'],['densi','Densimétrica (g)'],['base','Base'],['oro','En oro (g)'],['brix','Brix'],['hum1','Humedad 1'],['temp1','Temp. 1 (°C)'],['hum2','Humedad 2'],['temp2','Temp. 2 (°C)'],['aw','Act. del agua'],['gl','Densidad (g/L)'],['kghl','KG/HL'],['secado','Inicio secado'],['fir','Inicio reposo'],['dias','Días de secado'],['preparado','Preparado por'],['silo','Silo'],['tueste','Fecha tueste']];
@@ -543,7 +576,7 @@ x.planillas.forEach((q,n)=>{const fl=linea('','planilla'),t=document.createEleme
 fl.append(t,boton('Editar','chico',()=>puntuar(q)),boton('Quitar','chico',async()=>{if(!confirm('¿Quitar este puntaje?'))return;try{if(q.espera){escribirCatas(leerCatas().filter(o=>o.k!==q.espera));await verCatas();return}await api('quitarPlanilla',{id:l.id,planilla:q.p});await verCatas()}catch(e){aviso(e.message)}}))});
 if(x.planillas.length)linea('Mediana: '+Number(x.mediana).toFixed(2)+' ('+x.planillas.length+(x.planillas.length===1?' puntaje)':' puntajes)'),'mediana');
 if(x.total>x.planillas.length)linea('Mediana del lote: '+Number(l.puntaje).toFixed(2)+' ('+x.total+' puntajes)','mediana');
-c.append(boton('Añadir puntaje','alt ancho',()=>puntuar()),b);
+c.append(boton('Imprimir cata (PDF)','ancho',()=>planillaPDF([x])),boton('Añadir puntaje','alt ancho',()=>puntuar()),b);
 // La primera cata es el ingreso del lote; solo se pueden quitar las repetidas.
 if(x.i||x.espera){const q=document.createElement('button');q.textContent='Quitar esta cata';q.className='alt ancho';
 q.onclick=async()=>{if(!confirm('¿Quitar esta cata?'))return;try{if(x.espera){escribirCatas(leerCatas().filter(o=>o.cid!==x.espera));await verCatas();return}await api('quitarCata',{id:l.id,i:x.i});await verCatas()}catch(e){aviso(e.message)}};c.append(q)}
@@ -556,6 +589,7 @@ const box=$('listacatas');if(!mas){box.textContent='';catasVistas=0;ultimoDia=''
 // Cada fecha se abre y se cierra al tocarla; lo abierto se recuerda al volver a pintar.
 j.catas.forEach(x=>{const dia=nombreDia(x.t);if(dia!==ultimoDia){ultimoDia=dia;grupo=document.createElement('details');grupo.className='dia';
 const g=grupo,h=document.createElement('summary');h.textContent=dia;g.append(h);g.open=!!q||diasAbiertos.has(dia);
+const delGrupo=j.catas.filter(y=>nombreDia(y.t)===dia&&y.planillas.length),todas=document.createElement('button');todas.type='button';todas.className='alt ancho';todas.textContent='Imprimir las catas de este día';todas.style.margin='0 0 10px';todas.onclick=()=>planillaPDF(delGrupo);if(delGrupo.length)g.append(todas);
 h.onclick=()=>{g.open?diasAbiertos.delete(dia):diasAbiertos.add(dia)};box.append(g)}grupo.append(tarjetaCata(x))});
 if(!catasVistas)box.textContent=q?'No se encontró ninguna muestra.':'Todavía no hay muestras.';$('mascatas').hidden=!j.hayMas}
 $('qc').oninput=()=>{clearTimeout(esperaCatas);esperaCatas=setTimeout(()=>verCatas().catch(e=>aviso(e.message)),450)};
@@ -600,6 +634,7 @@ ok.onclick=async()=>{ok.disabled=true;try{const j=await api('cropster',{filas:de
 if(enEspera)guardarCrop(deCrop.filter((x,i)=>{const r=j.filas[i];return !x.id&&r.puntaje!==undefined&&!(r.opciones.length&&r.opciones.every(o=>o.ya))}));cerrarCrop();aviso(j.guardadas+(j.guardadas===1?' puntaje guardado.':' puntajes guardados.'));await verCatas();buscar().catch(()=>{})}catch(e){aviso(e.message);ok.disabled=false}};
 box.append(ok,no);
 if(enEspera){const q=nuevo('button','Borrar estas pendientes','alt ancho');q.onclick=()=>{if(!confirm('¿Borrar las catas pendientes de este teléfono?'))return;guardarCrop([]);cerrarCrop()};box.append(q)}}
+$('enblanco').onclick=()=>planillaPDF([null]);
 $('cropbtn').onclick=()=>$('cropfile').click();
 $('cropfile').onchange=async()=>{const f=$('cropfile').files[0];if(!f)return;try{if(f.size>5e6)throw new Error('El archivo es muy grande.');aviso('Leyendo…');
 deCrop=(await leerExcel(await f.arrayBuffer())).map(filaCrop).filter(x=>x.pp);
