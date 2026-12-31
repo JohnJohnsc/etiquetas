@@ -117,6 +117,9 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 </section>
 
 <section id="v-catas" hidden>
+<button id="cropbtn" class="alt ancho" style="margin:0 0 10px">Importar de Cropster</button>
+<input id="cropfile" type="file" accept=".xls,.xlsx" hidden>
+<div id="crop" hidden></div>
 <input id="qc" type="search" placeholder="Buscar muestra por PP, PG o nombre" aria-label="Buscar muestra" autocomplete="off">
 <div id="listacatas"></div>
 <button id="mascatas" class="alt ancho" hidden>Ver más</button>
@@ -510,6 +513,33 @@ if(!catasVistas)box.textContent=q?'No se encontró ninguna muestra.':'Todavía n
 $('qc').oninput=()=>{clearTimeout(esperaCatas);esperaCatas=setTimeout(()=>verCatas().catch(e=>aviso(e.message)),450)};
 $('mascatas').onclick=()=>verCatas(true).catch(e=>aviso(e.message));
 $('otra').onclick=async()=>{try{const r=await guardar();if(!r)return;if(r==='pendiente'){aviso('Sin internet: la cata se anota cuando el lote se envíe.');return}const j=await catar(actual._id);if(j){actual.cata=original.cata=j.datos.cata;conteo(j);buscar().catch(()=>{})}}catch(e){aviso(e.message)}};
+// --- importar de Cropster ---
+let deCrop=[];
+function leerExcel(buf){return new Promise((ok,mal)=>{const w=new Worker('leer.js');w.onmessage=e=>{w.terminate();e.data.error?mal(new Error(e.data.error)):ok(e.data.filas)};w.onerror=()=>{w.terminate();mal(new Error('No se pudo abrir el lector. Revisa el internet e intenta de nuevo.'))};w.postMessage(buf,[buf])})}
+function filaCrop(r){const v=k=>String(r[k]??'').trim(),taz=k=>v(k)===''?'':String(Math.floor(Number(v(k))/2)),x={pp:v('Etiqueta de identificación del lote'),nombre:v('Nombre del lote').replace(/\s+/g,' '),catador:v('Evaluador'),comentario:v('Comentarios generales'),final:v('Puntuación final'),uniformidad:taz('Uniformity'),limpia:taz('Clean Cup'),dulzor:taz('Sweetness')};
+[['aroma','Aroma'],['sabor','Flavor'],['regusto','Aftertaste'],['acidez','Acidity'],['cuerpo','Body'],['balance','Balance'],['general','Overall']].forEach(([k,c])=>x[k]=v(c));return x}
+function cerrarCrop(){deCrop=[];$('crop').hidden=true;$('crop').textContent='';$('cropfile').value=''}
+function pintarCrop(res){const box=$('crop');box.textContent='';box.hidden=false;const marcas=[];
+const nuevo=(tag,t,clase)=>{const n=document.createElement(tag);if(t)n.textContent=t;if(clase)n.className=clase;return n};
+box.append(nuevo('h2','De Cropster'));
+res.filas.forEach((r,i)=>{const x=deCrop[i],d=nuevo('div','','carta');d.append(nuevo('b',x.pp+' · '+x.nombre),nuevo('div',(x.catador||'Sin catador')+' · '+(r.puntaje===undefined?'sin puntaje':Number(r.puntaje).toFixed(2))));
+x.id='';const libres=r.opciones.filter(o=>!o.ya),nom=o=>'N° '+dos(o.n)+' · '+o.nombre;
+if(r.puntaje===undefined)d.append(nuevo('div','No se importa: no tiene puntaje final.','al'));
+else if(!r.opciones.length)d.append(nuevo('div','No hay ningún lote con ese PP en la app.','al'));
+else if(!libres.length)d.append(nuevo('div','Ya estaba guardado.'));
+else if(r.opciones.length===1){x.id=libres[0].id;d.append(nuevo('div','✓ '+nom(libres[0])))}
+else{const s=nuevo('select');s.setAttribute('aria-label','Elegir el lote de '+x.pp);[{id:'',t:'Hay '+r.opciones.length+' lotes con ese PP: elige'},...libres.map(o=>({id:o.id,t:nom(o)}))].forEach(o=>{const op=nuevo('option',o.t);op.value=o.id;s.append(op)});s.onchange=()=>{x.id=s.value;contar()};d.append(s)}
+box.append(d)});
+const ok=nuevo('button','','ancho'),no=nuevo('button','Cerrar','alt ancho');no.onclick=cerrarCrop;
+const contar=()=>{const n=deCrop.filter(x=>x.id).length;ok.textContent='Guardar '+n+(n===1?' puntaje':' puntajes');ok.disabled=!n};contar();
+ok.onclick=async()=>{ok.disabled=true;try{const j=await api('cropster',{filas:deCrop,aplicar:true});cerrarCrop();aviso(j.guardadas+(j.guardadas===1?' puntaje guardado.':' puntajes guardados.'));await verCatas();buscar().catch(()=>{})}catch(e){aviso(e.message);ok.disabled=false}};
+box.append(ok,no)}
+$('cropbtn').onclick=()=>$('cropfile').click();
+$('cropfile').onchange=async()=>{const f=$('cropfile').files[0];if(!f)return;try{if(f.size>5e6)throw new Error('El archivo es muy grande.');aviso('Leyendo…');
+deCrop=(await leerExcel(await f.arrayBuffer())).map(filaCrop).filter(x=>x.pp);
+if(!deCrop.length)throw new Error('El archivo no trae catas.');if(deCrop.length>300)throw new Error('Son más de 300 catas: exporta por partes.');
+pintarCrop(await api('cropster',{filas:deCrop}))}catch(e){cerrarCrop();aviso(e.message)}$('cropfile').value=''};
+
 // --- historial por día ---
 let delDia=[],turnoDia=0;
 $('dia').value=hoy();
@@ -555,7 +585,7 @@ if(v==='admin'&&clave)registro().catch(e=>aviso(e.message))});
 let version=null;
 async function revisarVersion(){try{const r=await fetch('./',{cache:'no-store'});if(!r.ok)return;const t=await r.text();
 if(version===null){version=t;return}
-if(t!==version&&!sucio()&&!elegidos.size&&!document.querySelector('dialog[open]'))location.reload()}catch(e){}}
+if(t!==version&&!sucio()&&!elegidos.size&&!document.querySelector('dialog[open]')&&$('crop').hidden)location.reload()}catch(e){}}
 revisarVersion();setInterval(()=>{if(!document.hidden)revisarVersion()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)revisarVersion()});
 // La lista se refresca sola, para ver lo que guardan los demás sin cerrar la app.

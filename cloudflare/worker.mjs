@@ -283,6 +283,41 @@ export class Almacen extends DurableObject {
       return json({ lotes: filas.map(f => this.salida(f)).sort((a, b) => a.n - b.n) });
     }
 
+    // Planillas de Cropster: se buscan los cafés por PP. Sin "aplicar" solo se muestra lo que se encontró.
+    if (p.accion === "cropster") {
+      const clave = v => String(v ?? "").toUpperCase().replace(/^\s*PP[\s\-:#.]*/, "").replace(/\s+/g, "");
+      const porPP = new Map();
+      for (const f of this.filas("SELECT id, datos FROM lotes WHERE borrado IS NULL")) {
+        const k = clave(JSON.parse(f.datos).pp); if (k) porPP.set(k, [...(porPP.get(k) || []), f.id]);
+      }
+      let guardadas = 0;
+      const filas = (Array.isArray(p.filas) ? p.filas.slice(0, 300) : []).map(x => {
+        const ids = porPP.get(clave(x.pp)) || [];
+        const ficha = fichaDe(x), final = num(x.final);
+        // Manda el puntaje final de Cropster, tal como salió en la mesa.
+        if (final > 0 && final <= 100) ficha.puntaje = final;
+        for (const k of ATRIBUTOS) { const n = num(x[k]); if (n >= 0 && n <= 10) ficha[k] = n; }
+        ficha.origen = "Cropster";
+        const firma = q => [String(q.catador || "").toLowerCase(), q.puntaje, ...ATRIBUTOS.map(k => q[k])].join("|");
+        const opciones = ids.map(id => { const l = this.uno(id); return { id, n: l.num || l.n, nombre: nombreDe(JSON.parse(l.datos)), ya: this.planillas(id).some(q => firma(q) === firma(ficha)) }; });
+        const elegido = opciones.find(o => o.id === x.id);
+        if (p.aplicar && elegido && !elegido.ya && ficha.puntaje !== undefined) {
+          const ultima = this.filas("SELECT i FROM catas WHERE lote = ? ORDER BY i DESC LIMIT 1", elegido.id)[0];
+          let cata = ultima ? ultima.i : 0;
+          // Si ese catador ya puntuó la última cata, esta es una cata nueva.
+          if (this.planillas(elegido.id).some(q => q.cata === cata && String(q.catador || "").toLowerCase() === String(ficha.catador || "").toLowerCase())) {
+            this.sql.exec("INSERT INTO catas (lote, t, quien, nota) VALUES (?, ?, ?, ?)", elegido.id, Date.now(), quien, "");
+            cata = this.filas("SELECT last_insert_rowid() AS i")[0].i;
+          }
+          this.sql.exec("INSERT INTO planillas (lote, cata, t, quien, ficha) VALUES (?, ?, ?, ?, ?)", elegido.id, cata, Date.now(), quien, JSON.stringify(ficha));
+          this.anotar(quien, "importó de Cropster", elegido.nombre + " (" + ficha.puntaje + " pts)");
+          guardadas++;
+        }
+        return { opciones, puntaje: ficha.puntaje };
+      });
+      return json({ filas, guardadas });
+    }
+
     if (p.accion === "resumen") {
       const fincas = {};
       for (const f of this.filas("SELECT datos FROM lotes WHERE borrado IS NULL")) {
