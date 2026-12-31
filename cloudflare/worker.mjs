@@ -237,6 +237,13 @@ export class Almacen extends DurableObject {
       });
     }
 
+    // Lotes añadidos, del más nuevo al más antiguo.
+    if (p.accion === "recientes") {
+      const desde = Math.max(0, Math.floor(Number(p.desde) || 0));
+      const filas = this.filas("SELECT * FROM lotes WHERE borrado IS NULL ORDER BY creado DESC, n DESC LIMIT ? OFFSET ?", POR_PAGINA + 1, desde);
+      return json({ lotes: filas.slice(0, POR_PAGINA).map(f => this.salida(f)), hayMas: filas.length > POR_PAGINA });
+    }
+
     // Días con movimientos, para los cuadros del Historial.
     if (p.accion === "dias") {
       const off = Number(p.off) || 0, tope = Math.min(1000, Math.max(1, Math.floor(Number(p.tope) || 12)));

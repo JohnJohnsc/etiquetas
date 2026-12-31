@@ -93,6 +93,12 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 .fincas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .fincas .carta{margin:0;padding:10px 6px;text-align:center}
 .fincas .tri{flex-direction:column;gap:4px}
+.anadidos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.anadidos button{display:flex;flex-direction:column;justify-content:center;align-items:center;width:100%;margin:0;padding:10px 4px;background:#fff;color:#000;border:1px solid #000;border-radius:8px;font-size:.85rem;text-align:center;overflow-wrap:anywhere}
+.anadidos button small{font-size:.7rem;font-weight:400;margin-top:2px}
+.anadidos button[aria-pressed=true]{background:#000;color:#fff}
+@media(min-width:620px){.anadidos{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#anadidos-imprimir:disabled{opacity:.4}
 .tri{display:flex;margin-top:6px}.tri span{flex:1;font-size:.8rem}.tri b{display:block;font-size:1.2rem}
 </style>
 </head>
@@ -139,6 +145,13 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <button id="otra" type="button" class="alt">Volver a catar<small>+1 cata</small></button>
 <button id="cancelar" type="button" class="alt" hidden>Cancelar<small>✕</small></button>
 <button id="borrar" type="button" class="rojo">Eliminar lote</button>
+</div>
+<h2>Lotes añadidos</h2>
+<div id="anadidos" class="anadidos" role="group" aria-label="Lotes añadidos"></div>
+<button id="masanadidos" type="button" class="alt ancho" hidden>Ver más</button>
+<div class="exportar dos">
+<button id="anadidos-todos" type="button" class="alt">Elegir todos<small id="anadidos-cuantos"></small></button>
+<button id="anadidos-imprimir" type="button" disabled>Imprimir etiqueta de cata<small>PDF</small></button>
 </div>
 </section>
 
@@ -349,8 +362,24 @@ function mostrarUltimo(l){const c=$('ultimo');c.textContent='';const t=document.
 const a=document.createElement('div');a.className='acciones';a.style.marginTop='8px';
 [['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Abrir','alt',()=>abrir(l)]].forEach(([x,cl,fn])=>{const b=document.createElement('button');b.textContent=x;b.className=cl;b.onclick=fn;a.append(b)});
 c.append(t,a);c.hidden=false}
+// Lotes añadidos: del más nuevo al más antiguo, para elegir e imprimir su etiqueta de cata.
+const marcados=new Map();let anadidos=[],topeAnadidos=12,turnoAnadidos=0;
+async function pintarAnadidos(){const n=++turnoAnadidos;let lista=[],hayMas=true;
+while(hayMas&&lista.length<topeAnadidos){const j=await api('recientes',{desde:lista.length}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;lista=[];return{lotes:lotesLocales().sort((a,b)=>(b.creado||0)-(a.creado||0)).slice(0,topeAnadidos+1),hayMas:false}});if(n!==turnoAnadidos)return;lista=lista.concat(j.lotes);hayMas=j.hayMas}
+hayMas=hayMas||lista.length>topeAnadidos;anadidos=lista.slice(0,topeAnadidos);anadidos.forEach(l=>{if(marcados.has(l.id))marcados.set(l.id,l)});$('masanadidos').hidden=!hayMas;
+const box=$('anadidos');box.textContent='';
+anadidos.forEach(l=>{const t=l.datos,b=document.createElement('button'),nombre=document.createElement('strong');b.type='button';b.dataset.id=l.id;nombre.textContent=t.nombre||t.variedad||'Sin nombre';b.append(nombre);
+[[l.n?'N° '+numL(l.n,l.anio):'Sin enviar',t.pp&&'PP '+t.pp].filter(Boolean).join(' · '),l.creado?nombreDia(l.creado):''].filter(Boolean).forEach(x=>{const e=document.createElement('small');e.textContent=x;b.append(e)});
+b.onclick=()=>{marcados.has(l.id)?marcados.delete(l.id):marcados.set(l.id,l);marcarAnadidos()};box.append(b)});
+if(!anadidos.length)box.textContent='Todavía no hay lotes añadidos.';marcarAnadidos()}
+function marcarAnadidos(){[...$('anadidos').children].forEach(b=>b.setAttribute('aria-pressed',marcados.has(b.dataset.id)));const c=marcados.size;
+$('anadidos-cuantos').textContent=c+(c===1?' elegido':' elegidos');$('anadidos-imprimir').disabled=!c;$('anadidos-todos').firstChild.textContent=c&&anadidos.every(l=>marcados.has(l.id))?'Quitar selección':'Elegir todos'}
+$('anadidos-todos').onclick=()=>{if(marcados.size&&anadidos.every(l=>marcados.has(l.id)))marcados.clear();else anadidos.forEach(l=>marcados.set(l.id,l));marcarAnadidos()};
+$('anadidos-imprimir').onclick=()=>etiquetas([...marcados.values()].sort((a,b)=>(a.creado||0)-(b.creado||0)));
+$('masanadidos').onclick=()=>{topeAnadidos+=12;pintarAnadidos().catch(e=>aviso(e.message))};
 function abrir(l){if(sucio()&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
 actual=l?{...l.datos,_id:l.id,_n:l.n,_a:l.anio,_f:l.nf}:{};original=l?{...l.datos}:{};
+pintarAnadidos().catch(e=>aviso(e.message));
 ['secado','fir'].forEach(k=>{I[k].type=!actual[k]||fechaISO(actual[k])?'date':'text'}); // una fecha que no se entiende se deja como texto
 campos.forEach(k=>I[k].value=(k==='secado'||k==='fir'?fechaISO(actual[k])||actual[k]:actual[k])||(k==='tipo'?'Pergamino':''));$('cual').textContent=l?'Editando lote N° '+numL(l.nf||l.n,l.anio):'';$('guardar').textContent=l?'Guardar cambios':'Guardar lote';$('cancelar').hidden=!l;$('cual').hidden=!l;$('borrar').hidden=!l;conteo(l);calc();fincaPuesta='';$('ultimo').hidden=true;ver('lote')}
 async function guardar(){
@@ -374,7 +403,7 @@ if(elegidos.has(j.id))elegidos.set(j.id,j);
 buscar().catch(()=>{});return true}
 async function eliminar(l){
 if(!confirm('¿Eliminar '+(l.datos.nombre||l.datos.variedad||'este lote')+'? Se quita para todos.'))return;
-try{await api('borrar',{id:l.id});elegidos.delete(l.id);if(actual._id===l.id){actual={};original={};ver('buscar')}pintarSeleccion();await cargarOpciones();await buscar();if(!$('v-dia').hidden)await verDias();aviso('Lote eliminado.')}catch(e){aviso(e.message)}}
+try{await api('borrar',{id:l.id});elegidos.delete(l.id);if(actual._id===l.id){actual={};original={};ver('buscar')}pintarSeleccion();marcados.delete(l.id);await cargarOpciones();await buscar();if(!$('v-dia').hidden)await verDias();if(!$('v-lote').hidden)await pintarAnadidos();aviso('Lote eliminado.')}catch(e){aviso(e.message)}}
 // --- PDF ---
 function bajar(d,nombre){const u=URL.createObjectURL(d.output('blob')),a=document.createElement('a');a.href=u;a.download=nombre;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
 function etiquetas(lotes){if(!lotes.length)return;
@@ -790,7 +819,7 @@ cargarOpciones().catch(()=>{});
 $('refrescar').onclick=async()=>{const b=$('refrescar');if(b.disabled)return;b.disabled=true;b.classList.add('girando');
 try{await api('opciones');await enviarCola();await enviarCatas();await sincronizarCrop();await bajarCopia();
 const r=await fetch('./',{cache:'no-store'});if(r.ok&&version!==null&&await r.text()!==version&&!sucio()&&!elegidos.size&&$('crop').hidden){location.reload();return}
-await cargarOpciones();await buscar();if(!$('v-catas').hidden)await verCatas();if(!$('v-dia').hidden)await verDias();if(!$('v-admin').hidden&&clave)await registro();
+await cargarOpciones();await buscar();if(!$('v-lote').hidden)await pintarAnadidos();if(!$('v-catas').hidden)await verCatas();if(!$('v-dia').hidden)await verDias();if(!$('v-admin').hidden&&clave)await registro();
 aviso('Actualizado.')}catch(e){aviso(e.message)}b.disabled=false;b.classList.remove('girando')};
 pintarCola();pintarEspera();const sincronizar=()=>enviarCola().then(enviarCatas).then(sincronizarCrop).then(bajarCopia);sincronizar();window.addEventListener('online',sincronizar);setInterval(sincronizar,30000);
 buscar().catch(e=>{if(clave&&e.message!==SINRED){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
