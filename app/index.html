@@ -375,7 +375,7 @@ for(let ini=0;ini<Math.max(1,ps.length);ini+=5){if(!primera)d.addPage();primera=
 // marco fino doble
 d.setLineWidth(.5);d.rect(7,7,201.9,265.4);d.setLineWidth(.15);d.rect(8.6,8.6,198.7,262.2);
 d.addImage(LOGO,'PNG',M-21,11,42,28.6,'logo','FAST');
-raya(X,43,X+W,43,.4);texto('HOJA DE CATA  ·  PROTOCOLO SCAA',M,48.3,9,{al:'c',esp:1.1});raya(X,51.5,X+W,51.5,.4);
+raya(X,43,X+W,43,.4);texto('HOJA DE CATA',M,48.3,9,{al:'c',esp:1.1});raya(X,51.5,X+W,51.5,.4);
 if(x){texto(t.nombre||t.variedad||'Sin nombre',M,61.5,22,{f:'times',n:true,al:'c',max:W});
 texto([t.finca,t.variedad,t.proceso].filter(Boolean).join('   ·   ').toUpperCase(),M,67.5,8,{al:'c',esp:.6,gris:90,max:W})}
 else{texto('CAFÉ',X,61,7,{gris:110,esp:.6});raya(X+13,62,X+W,62,0,120);['FINCA','VARIEDAD','PROCESO'].forEach((e,i)=>{const cx=X+i*W/3;texto(e,cx,68,7,{gris:110,esp:.6});raya(cx+18,69,cx+W/3-4,69,0,120)})}
@@ -392,8 +392,9 @@ y+=tot?9:H;if(!tot)raya(X,y,X+W,y,0,200)});
 if(!x)for(let c=0;c<5;c++)raya(X+C0+c*C,85,X+C0+c*C,y-9,0,200);
 // sello de la mediana
 const cy=218,sx=56;d.setLineWidth(1);d.circle(sx,cy,21,'S');d.setLineWidth(.2);d.circle(sx,cy,18.6,'S');
+texto('PUNTAJE FINAL',sx,cy-8,6.5,{n:true,al:'c',esp:.7});
 const med=x&&ps.length?medianaDe(ps.map(p=>p.puntaje)):'';
-if(med){texto(Number(med).toFixed(2),sx,cy+3.3,27,{f:'times',n:true,al:'c'})}
+if(med){texto(Number(med).toFixed(2),sx,cy+5,27,{f:'times',n:true,al:'c'})}
 // perfil del café: la mediana de cada atributo, de 6 a 10
 const rx=146,R=20,n=ATRIB.length,punto=(i,r)=>[rx+r*Math.cos(-Math.PI/2+i*2*Math.PI/n),cy+r*Math.sin(-Math.PI/2+i*2*Math.PI/n)];
 const poligono=rs=>rs.forEach((r,i)=>{const a=punto(i,r),b=punto((i+1)%n,rs[(i+1)%n]);d.line(a[0],a[1],b[0],b[1])});
