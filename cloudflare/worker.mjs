@@ -108,6 +108,12 @@ export class Almacen extends DurableObject {
         if (t && t >= (f.creado || 0)) this.sql.exec("UPDATE lotes SET etiquetado = ? WHERE n = ?", t, f.n);
       }
     });
+    // Una sola vez: los lotes del 31-12-2026 vuelven a "Por catar", porque la marca tomada del registro los dejó fuera.
+    if (!this.filas("SELECT k FROM ajustes WHERE k = 'porcatar-31-12'").length) this.ctx.storage.transactionSync(() => {
+      const hoy = this.sql.exec("UPDATE lotes SET etiquetado = NULL WHERE creado >= 1798693200000 AND creado < 1798779600000 AND etiquetado IS NOT NULL").rowsWritten;
+      this.sql.exec("INSERT INTO ajustes (k) VALUES ('porcatar-31-12')");
+      if (hoy) this.anotar("Sistema", "devolvió a Por catar", "los lotes añadidos el 31-12-2026");
+    });
     this.sql.exec("CREATE INDEX IF NOT EXISTS por_catar ON lotes (creado DESC) WHERE borrado IS NULL AND etiquetado IS NULL");
   }
   // Recupera, una sola vez, los lotes que quedaron escritos encima de otro (les cambiaron el PP).
