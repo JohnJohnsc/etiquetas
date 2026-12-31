@@ -250,11 +250,11 @@ export class Almacen extends DurableObject {
       return json({ ok: true, faltan: ids.filter(id => !hay.has(id)) });
     }
 
-    // Lotes por catar: todos los que no se han quitado a mano.
+    // Lotes por catar: los añadidos en el día (desde ini) que no se han quitado a mano.
     if (p.accion === "porcatar") {
-      const desde = Math.max(0, Math.floor(Number(p.desde) || 0)), donde = "FROM lotes WHERE borrado IS NULL AND fuera IS NULL";
-      const filas = this.filas("SELECT * " + donde + " ORDER BY creado DESC, n DESC LIMIT ? OFFSET ?", POR_PAGINA + 1, desde);
-      return json({ total: this.filas("SELECT count(*) AS c " + donde)[0].c, lotes: filas.slice(0, POR_PAGINA).map(f => this.salida(f)), hayMas: filas.length > POR_PAGINA });
+      const desde = Math.max(0, Math.floor(Number(p.desde) || 0)), donde = "FROM lotes WHERE borrado IS NULL AND fuera IS NULL AND creado >= ?", ini = Number(p.ini) || 0;
+      const filas = this.filas("SELECT * " + donde + " ORDER BY creado DESC, n DESC LIMIT ? OFFSET ?", ini, POR_PAGINA + 1, desde);
+      return json({ total: this.filas("SELECT count(*) AS c " + donde, ini)[0].c, lotes: filas.slice(0, POR_PAGINA).map(f => this.salida(f)), hayMas: filas.length > POR_PAGINA });
     }
 
     // Lotes añadidos, del más nuevo al más antiguo.
