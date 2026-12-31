@@ -94,6 +94,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <div id="porfinca" hidden></div>
 <input id="q" type="search" placeholder="Nombre, PP o PG" aria-label="Buscar por nombre, PP o PG" autocomplete="off">
 <div id="casillas" class="casillas" role="group" aria-label="Variedad"></div>
+<h2 id="total-lotes"></h2>
 <div class="g" style="margin-top:10px"><label class="full">Finca<select id="f-finca"></select></label><label hidden>Variedad<select id="f-variedad"></select></label><label class="full">Proceso<select id="f-proceso"></select></label></div>
 <button id="sinfiltro" class="alt ancho" hidden>Quitar filtros</button>
 <div id="seleccion" class="carta" hidden style="margin-top:12px">
@@ -530,7 +531,7 @@ let porCasilla={};
 function casillas(box,lista,puesta,alTocar,contar){box.textContent='';lista.forEach(v=>{const b=document.createElement('button');b.type='button';b.textContent=v;b.setAttribute('aria-pressed',v===puesta);
 const s=[NOMBRE_LARGO[v],contar&&(porCasilla[v]||0)+((porCasilla[v]||0)===1?' lote':' lotes')].filter(Boolean).join(' · ');if(s){const e=document.createElement('small');e.textContent=s;b.append(e)}
 b.onclick=()=>alTocar(v===puesta?'':v);box.append(b)})}
-function pintarCasillas(){const lista=porCasilla.OTRAS||$('f-variedad').value==='OTRAS'?[...VARIEDADES,'OTRAS']:VARIEDADES;
+function pintarCasillas(){const suma=Object.values(porCasilla).reduce((a,b)=>a+b,0);$('total-lotes').textContent='Total: '+suma.toLocaleString('es-PA')+(suma===1?' lote':' lotes');const lista=porCasilla.OTRAS||$('f-variedad').value==='OTRAS'?[...VARIEDADES,'OTRAS']:VARIEDADES;
 casillas($('casillas'),lista,$('f-variedad').value,v=>{$('f-variedad').value=v===$('f-variedad').value?'':v;pintarCasillas();buscar().catch(e=>aviso(e.message))},true)}
 
 const filtrosPuestos=()=>Object.fromEntries(FILTROS.map(k=>[k,$('f-'+k).value]).filter(([,v])=>v));
