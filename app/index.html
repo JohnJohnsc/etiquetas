@@ -77,15 +77,10 @@ input.mal{border:2px solid #b00020}
 button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 .mediana{font-weight:700;font-size:1.1rem;text-align:center;margin-top:8px}
 #ficha-c select{width:100%}
-.variedades{border:1px solid #000;border-radius:12px;margin-top:10px}
-.variedades summary{display:flex;justify-content:space-between;gap:10px;padding:14px 16px;font-weight:700;cursor:pointer;list-style:none;background:#000;color:#fff;border-radius:11px}
-.variedades summary::-webkit-details-marker{display:none}
-.variedades summary::after{content:"▸"}
-.variedades[open] summary::after{content:"▾"}
-.variedades div{padding:8px 8px 0}
-.variedades button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin:0 0 8px;padding:14px 16px;background:#fff;color:#000;border:1px solid #000;border-radius:12px;font-size:1rem;font-weight:700;text-align:left}
-.variedades button small{font-weight:400;white-space:nowrap}
-.variedades button[aria-pressed=true]{background:#000;color:#fff}
+.casillas{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.casillas button{margin:0;padding:8px 2px;min-width:0;background:#fff;color:#000;border:1px solid #000;border-radius:8px;font-size:.82rem;font-weight:700;overflow-wrap:anywhere}
+.casillas button small{display:block;font-size:.7rem;font-weight:400}
+.casillas button[aria-pressed=true]{background:#000;color:#fff}
 .tri{display:flex;margin-top:6px}.tri span{flex:1;font-size:.8rem}.tri b{display:block;font-size:1.2rem}
 </style>
 </head>
@@ -98,7 +93,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <button id="verfinca" class="alt ancho" style="margin:0 0 10px">Resumen por finca</button>
 <div id="porfinca" hidden></div>
 <input id="q" type="search" placeholder="Nombre, PP o PG" aria-label="Buscar por nombre, PP o PG" autocomplete="off">
-<details id="variedades" class="variedades"><summary id="variedad-elegida">Variedad: Todas</summary><div id="casillas" role="group" aria-label="Variedad"></div></details>
+<div id="casillas" class="casillas" role="group" aria-label="Variedad"></div>
 <div class="g" style="margin-top:10px"><label class="full">Finca<select id="f-finca"></select></label><label hidden>Variedad<select id="f-variedad"></select></label><label class="full">Proceso<select id="f-proceso"></select></label></div>
 <button id="sinfiltro" class="alt ancho" hidden>Quitar filtros</button>
 <div id="seleccion" class="carta" hidden style="margin-top:12px">
@@ -532,11 +527,12 @@ const casillaDe = d => {
 };
 const NOMBRE_LARGO={EV:'Ethiope Green Type',EB:'Ethiope Brown Type'};
 let porCasilla={};
-const largo=v=>NOMBRE_LARGO[v]?v+' · '+NOMBRE_LARGO[v]:v;
-function pintarCasillas(){const puesta=$('f-variedad').value,box=$('casillas');box.textContent='';$('variedad-elegida').textContent='Variedad: '+(puesta?largo(puesta):'Todas');
-['',...VARIEDADES,'OTRAS'].filter(v=>!v||v===puesta||porCasilla[v]).forEach(v=>{const b=document.createElement('button'),t=document.createElement('span'),n=document.createElement('small'),c=v?porCasilla[v]||0:Object.values(porCasilla).reduce((x,y)=>x+y,0);
-b.type='button';t.textContent=v?largo(v):'Todas';n.textContent=c+(c===1?' lote':' lotes');b.setAttribute('aria-pressed',v===puesta);b.append(t,n);
-b.onclick=()=>{$('f-variedad').value=v;$('variedades').open=false;pintarCasillas();buscar().catch(e=>aviso(e.message))};box.append(b)})}
+function casillas(box,lista,puesta,alTocar,contar){box.textContent='';lista.forEach(v=>{const b=document.createElement('button');b.type='button';b.textContent=v;b.setAttribute('aria-pressed',v===puesta);
+const s=[NOMBRE_LARGO[v],contar&&(porCasilla[v]||0)+((porCasilla[v]||0)===1?' lote':' lotes')].filter(Boolean).join(' · ');if(s){const e=document.createElement('small');e.textContent=s;b.append(e)}
+b.onclick=()=>alTocar(v===puesta?'':v);box.append(b)})}
+function pintarCasillas(){const lista=porCasilla.OTRAS||$('f-variedad').value==='OTRAS'?[...VARIEDADES,'OTRAS']:VARIEDADES;
+casillas($('casillas'),lista,$('f-variedad').value,v=>{$('f-variedad').value=v===$('f-variedad').value?'':v;pintarCasillas();buscar().catch(e=>aviso(e.message))},true)}
+
 const filtrosPuestos=()=>Object.fromEntries(FILTROS.map(k=>[k,$('f-'+k).value]).filter(([,v])=>v));
 async function cargarOpciones(){const j=await api('opciones').catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;const r={conteo:{}};FILTROS.forEach(k=>r[k]=[...new Set(lotesLocales().map(l=>l.datos[k]).filter(Boolean))].sort());lotesLocales().forEach(l=>{const c=casillaDe(l.datos);r.conteo[c]=(r.conteo[c]||0)+1});return r});porCasilla=j.conteo||{};j.variedad=[...VARIEDADES,'OTRAS'];FILTROS.forEach(k=>{const s=$('f-'+k),antes=s.value;s.textContent='';s.add(new Option(k==='proceso'?'Todos':'Todas',''));
 (j[k]||[]).forEach(v=>s.add(new Option(v,v)));s.value=antes;if(s.selectedIndex<0)s.value=''});pintarCasillas()}
@@ -551,10 +547,11 @@ const todos=base.filter(l=>(!q||coincide(l,q))&&Object.entries(filtros).every(([
 return{lotes:todos.slice(desde,desde+30),total:todos.length,hayMas:todos.length>desde+30,sinRed:true}});if(n!==turno)return;
 $('sinfiltro').hidden=!(filtrando||q);
 fincas=j.fincas||fincas;try{localStorage.setItem('fincas',JSON.stringify(fincas))}catch(e){}
+const elegido=!!(q||filtrando);const hayLotes=j.lotes.length>0;if(!elegido)j.lotes=[];
 $('todos').hidden=!j.lotes.length&&!mas;vistos=mas?vistos.concat(j.lotes):j.lotes;
 const box=$('lista');if(!mas)box.textContent='';j.lotes.forEach(l=>box.append(fila(l)));
-if(!vistos.length)box.textContent=q||filtrando?'No se encontró ningún lote.':'Todavía no hay lotes. Toca “Nuevo lote”.';
-$('titulo').textContent=filtrando?j.total+(j.total===1?' lote':' lotes'):q?'Resultados':'Lotes';$('mas').hidden=!j.hayMas;
+if(!vistos.length)box.textContent=elegido?'No se encontró ningún lote.':!hayLotes?'Todavía no hay lotes. Toca “Nuevo lote”.':'Toca un cuadro de variedad para ver sus lotes.';
+$('titulo').textContent=filtrando?j.total+(j.total===1?' lote':' lotes'):q?'Resultados':'Lotes';$('mas').hidden=!elegido||!j.hayMas;
 if(!j.sinRed){$('panel').hidden=j.rol!=='admin';$('entrar').hidden=j.rol==='admin'}}
 let espera;$('q').oninput=()=>{clearTimeout(espera);if($('q').value.trim().toLowerCase()==='#admin'){$('q').value='';abrirAdmin();return}espera=setTimeout(()=>buscar().catch(e=>aviso(e.message)),450)};
 $('mas').onclick=()=>buscar(true).catch(e=>aviso(e.message));
