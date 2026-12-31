@@ -361,36 +361,52 @@ api('exportar',{ids:lotes.map(l=>l.id),tipo:lotes.length===1?'una etiqueta':'eti
 function laboratorio(lotes){if(!lotes.length)return;const g=$('tamano');g.returnValue='';
 g.onclose=()=>{if(g.returnValue==='carta')analisisCarta(lotes);if(g.returnValue==='mini')analisisMini(lotes);if(g.returnValue==='llena')analisisMini(lotes,true)};g.showModal()}
 // Etiqueta de 7 cm de ancho × 8 cm de alto, 9 por hoja carta, a tamaño real.
-// Planilla de cata con el logo: una hoja carta por café, con una columna por catador. Sin datos sale en blanco para llenar a mano.
-function planillaPDF(items){const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),X=12,W=191.9,C0=61.9,C=26;let primera=true;
-const texto=(s,x,y,tam,negrita,al,max)=>{d.setFont('helvetica',negrita?'bold':'normal');d.setFontSize(tam);let z=tam;s=String(s);while(max&&z>5&&d.getTextWidth(s)>max)d.setFontSize(z-=.5);d.text(s,x,y,{align:al||'left'})};
+// Hoja de cata con la marca: una hoja carta por café, una columna por catador, sello con la mediana y perfil en araña.
+// Sin datos sale en blanco para llenar a mano.
+function planillaPDF(items){const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),M=215.9/2,X=16,W=183.9,C0=53.9,C=26;let primera=true;
+const texto=(s,x,y,tam,o={})=>{d.setFont(o.f||'helvetica',o.n?'bold':o.i?'italic':'normal');d.setFontSize(tam);d.setTextColor(o.gris||0);s=String(s);const esp=o.esp||0,ancho=()=>d.getTextWidth(s)+esp*(s.length-1);
+let z=tam;while(o.max&&z>5&&ancho()>o.max)d.setFontSize(z-=.5);const w=ancho();d.text(s,o.al==='c'?x-w/2:o.al==='r'?x-w:x,y,{charSpace:esp});d.setTextColor(0)};
+const raya=(x1,y1,x2,y2,g=0,gris=0)=>{d.setLineWidth(g||.15);d.setDrawColor(gris);d.line(x1,y1,x2,y2);d.setDrawColor(0)};
 const filas=[...ATRIB,['uniformidad','Uniformidad'],['limpia','Taza limpia'],['dulzor','Dulzor'],['defectos','Defectos (restan)'],['total','TOTAL']];
 const celda=(p,k)=>{if(!p)return'';if(k==='total')return Number(p.puntaje).toFixed(2);if(k==='defectos'){const n=2*(p.leves||0)+4*(p.graves||0);return n?'-'+n:'0'}
 if(['uniformidad','limpia','dulzor'].includes(k))return p[k]===undefined?'':(2*p[k]).toFixed(2);return p[k]===undefined?'':Number(p[k]).toFixed(2)};
 items.forEach(x=>{const ps=x?x.planillas:[],t=x?x.lote.datos:{};
 for(let ini=0;ini<Math.max(1,ps.length);ini+=5){if(!primera)d.addPage();primera=false;const grupo=ps.slice(ini,ini+5);
-d.addImage(LOGO,'PNG',X,8,46,31.3,'logo','FAST');texto('HOJA DE CATA',X+W,21,20,true,'right');texto('Protocolo SCAA',X+W,28,11,false,'right');
-d.setLineWidth(.6);d.line(X,43,X+W,43);d.setLineWidth(.2);
-if(x)texto(t.nombre||t.variedad||'Sin nombre',X+W/2,51,15,true,'center',W);else texto('Café:',X,51,12,true);
-if(!x)d.line(X+14,52,X+W,52);
-[['PP',t.pp],['PG',t.pg],['Finca',t.finca],['Variedad',t.variedad],['Proceso',t.proceso],['Lote N°',x&&x.lote.n?dos(x.lote.n):''],['N° de cata',x?dos(x.vez):''],['Fecha de cata',x?cuando(x.t).slice(0,10):'']].forEach(([e,v],i)=>{const cx=X+(i%2)*(W/2+3),cy=60+Math.floor(i/2)*7;
-texto(e,cx,cy,9,false);texto(v||'',cx+26,cy,10,true,'left',W/2-32);d.setDrawColor(170);d.line(cx+25,cy+1.5,cx+W/2-4,cy+1.5);d.setDrawColor(0)});
-let y=88;const H=9;
-d.setFillColor(230);d.rect(X,y,W,11,'F');texto('Atributo',X+3,y+7,10,true);
-for(let c=0;c<5;c++){const cx=X+C0+c*C;const p=grupo[c];texto(x?(p?p.catador||'Catador '+(ini+c+1):''):'Catador',cx+C/2,y+(x?7:4.5),x?9:7,true,'center',C-3)}
-const top=y;y+=11;
-filas.forEach(([k,e])=>{if(k==='total'){d.setFillColor(230);d.rect(X,y,W,H,'F')}texto(e,X+3,y+6,10,k==='total');
-for(let c=0;c<5;c++)texto(celda(grupo[c],k),X+C0+c*C+C/2,y+6,k==='total'?11:10,k==='total','center');d.line(X,y,X+W,y);y+=H});
-d.rect(X,top,W,y-top);for(let c=0;c<5;c++)d.line(X+C0+c*C,top,X+C0+c*C,y);
-y+=6;d.setLineWidth(.6);d.roundedRect(X+W/2-45,y,90,15,2,2,'S');d.setLineWidth(.2);
-const med=x&&ps.length?Number(medianaDe(ps.map(p=>p.puntaje))).toFixed(2):'';
-texto('MEDIANA',X+W/2-38,y+9.5,12,true);texto(med,X+W/2+38,y+10.5,20,true,'right');
-if(med)texto('('+ps.length+(ps.length===1?' puntaje)':' puntajes)'),X+W/2+48,y+9.5,8,false);
-y+=23;texto('Comentarios',X,y,11,true);y+=6;
+// marco fino doble
+d.setLineWidth(.5);d.rect(7,7,201.9,265.4);d.setLineWidth(.15);d.rect(8.6,8.6,198.7,262.2);
+d.addImage(LOGO,'PNG',M-21,11,42,28.6,'logo','FAST');
+raya(X,43,X+W,43,.4);texto('HOJA DE CATA  ·  PROTOCOLO SCAA',M,48.3,9,{al:'c',esp:1.1});raya(X,51.5,X+W,51.5,.4);
+if(x){texto(t.nombre||t.variedad||'Sin nombre',M,61.5,22,{f:'times',n:true,al:'c',max:W});
+texto([t.finca,t.variedad,t.proceso].filter(Boolean).join('   ·   ').toUpperCase(),M,67.5,8,{al:'c',esp:.6,gris:90,max:W})}
+else{texto('CAFÉ',X,61,7,{gris:110,esp:.6});raya(X+13,62,X+W,62,0,120);['FINCA','VARIEDAD','PROCESO'].forEach((e,i)=>{const cx=X+i*W/3;texto(e,cx,68,7,{gris:110,esp:.6});raya(cx+18,69,cx+W/3-4,69,0,120)})}
+const datos=[['PP',t.pp],['PG',t.pg],['LOTE N°',x&&x.lote.n?dos(x.lote.n):''],['CATA N°',x?dos(x.vez):''],['FECHA',x?cuando(x.t).slice(0,10):'']];
+datos.forEach(([e,v],i)=>{const cx=X+W/5*(i+.5);texto(e,cx,74.5,6.5,{al:'c',esp:.8,gris:120});if(v)texto(v,cx,79.8,11.5,{n:true,al:'c',max:W/5-4});else raya(cx-13,80,cx+13,80,0,120);if(i)raya(X+W/5*i,72,X+W/5*i,81,0,190)});
+// tabla
+let y=85;const H=7.6;raya(X,y,X+W,y,.6);texto('ATRIBUTO',X+1,y+6.3,7.5,{n:true,esp:.8});
+for(let c=0;c<5;c++){const p=grupo[c],cx=X+C0+c*C+C/2;if(x){if(p)texto(p.catador||'Catador '+(ini+c+1),cx,y+6.5,9.5,{n:true,al:'c',max:C-3})}else texto('CATADOR',cx,y+3.6,5.5,{al:'c',gris:120,esp:.5})}
+y+=10;raya(X,y,X+W,y,.3);
+filas.forEach(([k,e])=>{const tot=k==='total';if(tot){d.setFillColor(0);d.rect(X,y,x?W:C0-1,9,'F');if(!x){d.setLineWidth(.4);d.rect(X,y,W,9,'S');for(let c=0;c<5;c++)raya(X+C0+c*C,y,X+C0+c*C,y+9,.3)}}
+texto(e,X+1.5,y+(tot?6:5.3),tot?9.5:9.5,{n:tot,gris:tot?255:0,esp:tot?1:0});
+for(let c=0;c<5;c++)texto(celda(grupo[c],k),X+C0+c*C+C/2,y+(tot?6.2:5.3),tot?12:10,{n:tot,al:'c',gris:tot?255:0});
+y+=tot?9:H;if(!tot)raya(X,y,X+W,y,0,200)});
+if(!x)for(let c=0;c<5;c++)raya(X+C0+c*C,85,X+C0+c*C,y-9,0,200);
+// sello de la mediana
+const cy=218,sx=56;d.setLineWidth(1);d.circle(sx,cy,21,'S');d.setLineWidth(.2);d.circle(sx,cy,18.6,'S');
+texto('MEDIANA',sx,cy-8,7.5,{n:true,al:'c',esp:1.4});
+const med=x&&ps.length?medianaDe(ps.map(p=>p.puntaje)):'';
+if(med){texto(Number(med).toFixed(2),sx,cy+4.5,27,{f:'times',n:true,al:'c'});texto(ps.length+(ps.length===1?' PUNTAJE':' PUNTAJES'),sx,cy+11.5,6,{al:'c',esp:.8,gris:90})}
+// perfil del café: la mediana de cada atributo, de 6 a 10
+const rx=146,R=20,n=ATRIB.length,punto=(i,r)=>[rx+r*Math.cos(-Math.PI/2+i*2*Math.PI/n),cy+r*Math.sin(-Math.PI/2+i*2*Math.PI/n)];
+const poligono=rs=>rs.forEach((r,i)=>{const a=punto(i,r),b=punto((i+1)%n,rs[(i+1)%n]);d.line(a[0],a[1],b[0],b[1])});
+d.setLineWidth(.12);d.setDrawColor(190);[1,2,3,4].forEach(k=>poligono(Array(n).fill(R*k/4)));ATRIB.forEach((a,i)=>{const p=punto(i,R);d.line(rx,cy,p[0],p[1])});d.setDrawColor(0);
+const perfil=ATRIB.map(([k])=>Number(medianaDe(ps.map(p=>p[k]))||0));
+if(x&&perfil.every(v=>v>0)){d.setLineWidth(.8);poligono(perfil.map(v=>R*Math.max(0,Math.min(1,(v-6)/4))));perfil.forEach((v,i)=>{const p=punto(i,R*Math.max(0,Math.min(1,(v-6)/4)));d.setFillColor(0);d.circle(p[0],p[1],.9,'F')})}
+ATRIB.forEach(([k,e],i)=>{const p=punto(i,R+4),c=Math.cos(-Math.PI/2+i*2*Math.PI/n);texto(e==='Fragancia / Aroma'?'Aroma':e==='Puntaje catador'?'Catador':e,p[0],p[1]+1.2,7,{al:Math.abs(c)<.2?'c':c>0?'l':'r',gris:60})});
+// notas de cata
+texto('NOTAS DE CATA',X,247,7.5,{n:true,esp:1.2});raya(X,249,X+W,249,.3);
 const notas=x?grupo.filter(p=>p.comentario).map(p=>(p.catador||'Catador')+': '+p.comentario).concat(x.nota?[x.nota]:[]):[];
-d.setFont('helvetica','normal');d.setFontSize(9);const lineas=notas.flatMap(n=>d.splitTextToSize(n,W));
-if(x)lineas.slice(0,8).forEach((l,i)=>d.text(l,X,y+i*4.6));else for(let i=0;i<3;i++)d.line(X,y+3+i*6,X+W,y+3+i*6);
-if(!x){texto('Atributos de 6 a 10 en pasos de 0.25. Uniformidad, taza limpia y dulzor: 2 puntos por taza (5 tazas).',X,267,8,false);texto('Defectos: taza con defecto leve resta 2; taza con rechazo resta 4.',X,271,8,false)}}});
+if(x){d.setFont('times','italic');d.setFontSize(10);notas.flatMap(v=>d.splitTextToSize(v,W)).slice(0,3).forEach((l,i)=>d.text(l,X,254+i*4.4))}else for(let i=0;i<2;i++)raya(X,256+i*6,X+W,256+i*6,0,190);
+texto(x?'GARRIDO SPECIALTY COFFEE  ·  PANAMÁ':'Atributos 6 a 10 (pasos de 0.25) · Uniformidad, limpieza y dulzor: 2 pts por taza · Defecto leve -2, rechazo -4',M,268,x?7:6.5,{al:'c',esp:x?1.2:0,gris:100,max:W})}});
 bajar(d,x0Nombre(items))}
 const x0Nombre=items=>!items[0]?'plantilla-de-cata-garrido.pdf':items.length>1?'catas-garrido-'+hoy()+'.pdf':'cata-'+(items[0].lote.datos.pp||items[0].lote.n)+'.pdf';
 function analisisMini(lotes,llena){const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),W=70,H=llena?89:80,alto=H/80,g2=llena?1.15:1,x0=(215.9-3*W)/2,y0=(279.4-3*H)/2;
