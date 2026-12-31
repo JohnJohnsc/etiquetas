@@ -255,6 +255,7 @@ function pintarCola(){const l=leerCola(),b=$('cola');b.hidden=!l.length;b.textCo
 function encolar(x){const l=leerCola(),y=l.find(e=>e.id===x.id);if(y){Object.assign(y.cambios,x.cambios);y.corregir=y.corregir||x.corregir;y.nombre=x.nombre}else l.push(x);
 try{escribirCola(l)}catch(e){throw new Error('Sin internet y el teléfono no deja guardar. No cierres la app.')}}
 let enviando=false;
+const leerColaVacia=()=>!leerCola().length;
 async function enviarCola(){if(enviando||!leerCola().length)return;enviando=true;let enviados=0;
 for(const x of leerCola()){try{await api('guardar',{id:x.id,corregir:x.corregir,creado:x.creado,cambios:x.cambios});enviados++}
 catch(e){if(e.message===SINRED)break;aviso(x.nombre+': '+e.message);if(!/eliminado/.test(e.message))continue}
@@ -522,9 +523,19 @@ function filaCrop(r){const v=k=>String(r[k]??'').trim(),taz=k=>v(k)===''?'':Stri
 const leerCrop=()=>{try{return JSON.parse(localStorage.getItem('cropster'))||[]}catch(e){return[]}};
 function guardarCrop(l){try{l.length?localStorage.setItem('cropster',JSON.stringify(l)):localStorage.removeItem('cropster')}catch(e){throw new Error('El teléfono no deja guardar. Sube el archivo cuando haya internet.')}pintarEspera()}
 function pintarEspera(){const l=leerCrop(),b=$('cropcola');b.textContent='';b.hidden=!l.length;if(!l.length)return;
-const t=document.createElement('div'),r=document.createElement('button');t.textContent='Cropster por revisar: '+l.length+(l.length===1?' cata':' catas')+'. Se revisa con internet.';r.textContent='Revisar';r.className='ancho';
+const t=document.createElement('div'),r=document.createElement('button');t.textContent='Cropster en espera: '+l.length+(l.length===1?' cata':' catas')+'. Se guardan solas con internet. Las que no tengan un solo lote con su PP quedan aquí.';r.textContent='Revisar';r.className='ancho';
 r.onclick=async()=>{r.disabled=true;try{await enviarCola(); // primero los lotes en espera, para que se encuentren
 deCrop=leerCrop();const j=await api('cropster',{filas:deCrop});ver('catas');await verCatas();pintarCrop(j,true)}catch(e){deCrop=[];aviso(e.message)}r.disabled=false};b.append(t,r)}
+// Al volver el internet se guardan solas las que tienen un solo lote con su PP; las dudosas se quedan.
+let sincronizando=false;
+async function sincronizarCrop(){if(sincronizando||!leerCrop().length||!$('crop').hidden)return;sincronizando=true;
+try{await enviarCola(); // primero los lotes en espera, para que se encuentren
+if(!leerColaVacia())return;const filas=leerCrop().map(x=>({...x,id:''})),j=await api('cropster',{filas}),listas=new Set();
+filas.forEach((x,i)=>{const r=j.filas[i],o=r.opciones;if(r.puntaje===undefined||o.some(y=>y.ya))listas.add(JSON.stringify(x));else if(o.length===1){x.id=o[0].id}});
+if(filas.some(x=>x.id)){const k=await api('cropster',{filas,aplicar:true});filas.forEach(x=>{if(x.id)listas.add(JSON.stringify({...x,id:''}))});
+if(k.guardadas){aviso(k.guardadas+(k.guardadas===1?' cata de Cropster guardada.':' catas de Cropster guardadas.'));if(!$('v-catas').hidden)verCatas().catch(()=>{});buscar().catch(()=>{})}}
+guardarCrop(leerCrop().filter(x=>!listas.has(JSON.stringify({...x,id:''}))))}
+catch(e){if(e.message!==SINRED)aviso(e.message)}finally{sincronizando=false}}
 function cerrarCrop(){deCrop=[];$('crop').hidden=true;$('crop').textContent='';$('cropfile').value=''}
 function pintarCrop(res,enEspera){const box=$('crop');box.textContent='';box.hidden=false;const marcas=[];
 const nuevo=(tag,t,clase)=>{const n=document.createElement(tag);if(t)n.textContent=t;if(clase)n.className=clase;return n};
@@ -548,7 +559,7 @@ $('cropfile').onchange=async()=>{const f=$('cropfile').files[0];if(!f)return;try
 deCrop=(await leerExcel(await f.arrayBuffer())).map(filaCrop).filter(x=>x.pp);
 if(!deCrop.length)throw new Error('El archivo no trae catas.');if(deCrop.length>300)throw new Error('Son más de 300 catas: exporta por partes.');
 try{pintarCrop(await api('cropster',{filas:deCrop}))}catch(e){if(e.message!==SINRED)throw e;
-const l=leerCrop(),vistas=new Set(l.map(x=>JSON.stringify(x)));guardarCrop(l.concat(deCrop.filter(x=>!vistas.has(JSON.stringify({...x,id:''})) &&!vistas.has(JSON.stringify(x)))));cerrarCrop();aviso('Sin internet: las catas quedan en este teléfono para revisarlas luego.')}}catch(e){cerrarCrop();aviso(e.message)}$('cropfile').value=''};
+const l=leerCrop(),vistas=new Set(l.map(x=>JSON.stringify(x)));guardarCrop(l.concat(deCrop.filter(x=>!vistas.has(JSON.stringify({...x,id:''})) &&!vistas.has(JSON.stringify(x)))));cerrarCrop();aviso('Sin internet: guardado en este teléfono. Se sincroniza solo.')}}catch(e){cerrarCrop();aviso(e.message)}$('cropfile').value=''};
 
 // --- historial por día ---
 let delDia=[],turnoDia=0;
@@ -604,7 +615,7 @@ setInterval(refrescar,30000);document.addEventListener('visibilitychange',refres
 window.addEventListener('beforeunload',e=>{if(sucio())e.preventDefault()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 cargarOpciones().catch(()=>{});
-pintarCola();pintarEspera();enviarCola();window.addEventListener('online',enviarCola);setInterval(enviarCola,30000);
+pintarCola();pintarEspera();const sincronizar=()=>enviarCola().then(sincronizarCrop);sincronizar();window.addEventListener('online',sincronizar);setInterval(sincronizar,30000);
 buscar().catch(e=>{if(clave&&e.message!==SINRED){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
 </script>
 </body>
