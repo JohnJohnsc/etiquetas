@@ -62,7 +62,7 @@ h2::before,h2::after{content:'';flex:1;height:1px;background:#c4c1bb}
 .lote small{display:block;margin-top:4px;line-height:1.6}
 .acciones{margin-top:12px}
 nav{box-shadow:0 -4px 16px rgba(0,0,0,.07);border:0;border-radius:22px 22px 0 0;gap:4px}
-nav button{white-space:nowrap;font-size:.92rem;padding:13px 4px}
+nav button{line-height:1.2;font-size:.8rem;padding:9px 2px;min-height:48px;min-width:0}
 dialog{border:1px solid #000;border-radius:18px;padding:18px;width:min(88vw,340px);background:var(--carta);text-align:center}
 dialog::backdrop{background:rgba(0,0,0,.55)}
 dialog button{margin-top:8px}
@@ -97,6 +97,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 .anadidos button{display:flex;flex-direction:column;justify-content:center;align-items:center;width:100%;margin:0;padding:10px 4px;background:#fff;color:#000;border:1px solid #000;border-radius:8px;font-size:.85rem;text-align:center;overflow-wrap:anywhere}
 .anadidos button small{font-size:.7rem;font-weight:400;margin-top:2px}
 .anadidos button[aria-pressed=true]{background:#000;color:#fff}
+#porcatar-imprimir:disabled{opacity:.4}
 @media(min-width:620px){.anadidos{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #anadidos-imprimir:disabled{opacity:.4}
 .tri{display:flex;margin-top:6px}.tri span{flex:1;font-size:.8rem}.tri b{display:block;font-size:1.2rem}
@@ -154,6 +155,16 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 </div>
 </section>
 
+<section id="v-porcatar" hidden>
+<h2 id="porcatar-total">Lotes por catar</h2>
+<div class="exportar dos" style="margin:0 0 10px">
+<button id="porcatar-todos" type="button" class="alt">Elegir todos<small id="porcatar-cuantos"></small></button>
+<button id="porcatar-imprimir" type="button" disabled>Imprimir etiqueta de cata<small>PDF</small></button>
+</div>
+<div id="porcatar" class="anadidos" role="group" aria-label="Lotes por catar"></div>
+<button id="masporcatar" type="button" class="alt ancho" hidden>Ver más</button>
+</section>
+
 <section id="v-catas" hidden>
 <div class="exportar dos" style="margin:0 0 10px">
 <button id="enblanco" type="button" class="alt">Plantilla en blanco<small>PDF</small></button>
@@ -199,6 +210,7 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 <nav>
 <button data-v="buscar" aria-current="page">Lotes</button>
 <button data-v="lote">Registro de lotes</button>
+<button data-v="porcatar">Por catar</button>
 <button data-v="catas">Catas</button>
 <button data-v="dia">Historial</button>
 <button data-v="admin" hidden>Admin</button>
@@ -351,7 +363,7 @@ if(!r.ok)throw new Error(j.error||'Error '+r.status);return j}
 const nuevoId=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
 const pendiente=()=>campos.filter(k=>(actual[k]||'')!==(original[k]||''));
 const sucio=()=>lleno(actual)&&pendiente().length>0;
-function ver(v){['buscar','lote','catas','dia','admin'].forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));window.scrollTo(0,0)}
+function ver(v){['buscar','lote','porcatar','catas','dia','admin'].forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));window.scrollTo(0,0)}
 // La finca se llena sola según las iniciales del nombre del café.
 let fincas={},fincaPuesta='';try{fincas=JSON.parse(localStorage.getItem('fincas'))||{}}catch(e){}
 function ponerFinca(){const i=((actual.nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().match(/^[A-Za-z]{2,}/)||[''])[0].toLowerCase(),f=fincas[i]||'';
@@ -361,22 +373,42 @@ function mostrarUltimo(l){const c=$('ultimo');c.textContent='';const t=document.
 const a=document.createElement('div');a.className='acciones';a.style.marginTop='8px';
 [['Etiqueta','',()=>etiquetas([l])],['Análisis','alt',()=>laboratorio([l])],['Abrir','alt',()=>abrir(l)]].forEach(([x,cl,fn])=>{const b=document.createElement('button');b.textContent=x;b.className=cl;b.onclick=fn;a.append(b)});
 c.append(t,a);c.hidden=false}
-// Lotes añadidos hoy, para elegir e imprimir su etiqueta de cata.
-const marcados=new Map();let anadidos=[],turnoAnadidos=0;
+// Cuadros de lotes para elegir e imprimir su etiqueta de cata.
+function rejillaLotes(pre,vacio){const marcados=new Map();let lista=[];
+const marcar=()=>{[...$(pre).children].forEach(b=>b.setAttribute('aria-pressed',marcados.has(b.dataset.id)));const c=marcados.size;
+$(pre+'-cuantos').textContent=c+(c===1?' elegido':' elegidos');$(pre+'-imprimir').disabled=!c;$(pre+'-todos').firstChild.textContent=c&&lista.every(l=>marcados.has(l.id))?'Quitar selección':'Elegir todos'};
+$(pre+'-todos').onclick=()=>{if(marcados.size&&lista.every(l=>marcados.has(l.id)))marcados.clear();else lista.forEach(l=>marcados.set(l.id,l));marcar()};
+$(pre+'-imprimir').onclick=()=>etiquetas([...marcados.values()].sort((a,b)=>(a.creado||0)-(b.creado||0)));
+return{marcados,pintar(items,conFecha){lista=items;const ids=new Set(lista.map(l=>l.id));[...marcados.keys()].forEach(k=>{if(!ids.has(k))marcados.delete(k)});lista.forEach(l=>{if(marcados.has(l.id))marcados.set(l.id,l)});
+const box=$(pre);box.textContent='';lista.forEach(l=>{const t=l.datos,b=document.createElement('button'),nombre=document.createElement('strong');b.type='button';b.dataset.id=l.id;nombre.textContent=t.nombre||t.variedad||'Sin nombre';b.append(nombre);
+[[l.n?'N° '+numL(l.n,l.anio):'Sin enviar',t.pp&&'PP '+t.pp].filter(Boolean).join(' · '),conFecha&&l.creado?nombreDia(l.creado):''].filter(Boolean).forEach(x=>{const e=document.createElement('small');e.textContent=x;b.append(e)});
+b.onclick=()=>{marcados.has(l.id)?marcados.delete(l.id):marcados.set(l.id,l);marcar()};box.append(b)});
+if(!lista.length)box.textContent=vacio;marcar()}}}
+const hoyAnadidos=rejillaLotes('anadidos','Hoy todavía no se ha añadido ningún lote.'),pendientesCata=rejillaLotes('porcatar','No hay lotes por catar.');
+const masNuevos=()=>lotesLocales().sort((a,b)=>(b.creado||0)-(a.creado||0));
+let turnoAnadidos=0,turnoPorCatar=0,topePorCatar=30;
 async function pintarAnadidos(){const n=++turnoAnadidos,desdeHoy=new Date().setHours(0,0,0,0),esDeHoy=l=>l.creado>=desdeHoy;let lista=[],hayMas=true;
 // Vienen del más nuevo al más antiguo: se piden hasta llegar a uno de un día anterior.
-while(hayMas&&lista.every(esDeHoy)){const j=await api('recientes',{desde:lista.length}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;lista=[];return{lotes:lotesLocales().sort((a,b)=>(b.creado||0)-(a.creado||0)),hayMas:false}});if(n!==turnoAnadidos)return;lista=lista.concat(j.lotes);hayMas=j.hayMas}
-anadidos=lista.filter(esDeHoy);const ids=new Set(anadidos.map(l=>l.id));[...marcados.keys()].forEach(k=>{if(!ids.has(k))marcados.delete(k)});anadidos.forEach(l=>{if(marcados.has(l.id))marcados.set(l.id,l)});
-$('anadidos-total').textContent='Lotes añadidos hoy: '+anadidos.length;
-const box=$('anadidos');box.textContent='';
-anadidos.forEach(l=>{const t=l.datos,b=document.createElement('button'),nombre=document.createElement('strong');b.type='button';b.dataset.id=l.id;nombre.textContent=t.nombre||t.variedad||'Sin nombre';b.append(nombre);
-[[l.n?'N° '+numL(l.n,l.anio):'Sin enviar',t.pp&&'PP '+t.pp].filter(Boolean).join(' · ')].forEach(x=>{const e=document.createElement('small');e.textContent=x;b.append(e)});
-b.onclick=()=>{marcados.has(l.id)?marcados.delete(l.id):marcados.set(l.id,l);marcarAnadidos()};box.append(b)});
-if(!anadidos.length)box.textContent='Hoy todavía no se ha añadido ningún lote.';marcarAnadidos()}
-function marcarAnadidos(){[...$('anadidos').children].forEach(b=>b.setAttribute('aria-pressed',marcados.has(b.dataset.id)));const c=marcados.size;
-$('anadidos-cuantos').textContent=c+(c===1?' elegido':' elegidos');$('anadidos-imprimir').disabled=!c;$('anadidos-todos').firstChild.textContent=c&&anadidos.every(l=>marcados.has(l.id))?'Quitar selección':'Elegir todos'}
-$('anadidos-todos').onclick=()=>{if(marcados.size&&anadidos.every(l=>marcados.has(l.id)))marcados.clear();else anadidos.forEach(l=>marcados.set(l.id,l));marcarAnadidos()};
-$('anadidos-imprimir').onclick=()=>etiquetas([...marcados.values()].sort((a,b)=>(a.creado||0)-(b.creado||0)));
+while(hayMas&&lista.every(esDeHoy)){const j=await api('recientes',{desde:lista.length}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;lista=[];return{lotes:masNuevos(),hayMas:false}});if(n!==turnoAnadidos)return;lista=lista.concat(j.lotes);hayMas=j.hayMas}
+const deHoy=lista.filter(esDeHoy);$('anadidos-total').textContent='Lotes añadidos hoy: '+deHoy.length;hoyAnadidos.pintar(deHoy)}
+async function pintarPorCatar(){const n=++turnoPorCatar;let lista=[],total=0,hayMas=true;
+while(hayMas&&lista.length<topePorCatar){const j=await api('porcatar',{desde:lista.length}).catch(async e=>{if(e.message!==SINRED)throw e;await copiaLista;lista=[];const l=masNuevos().filter(x=>!x.etiquetado);return{lotes:l,total:l.length,hayMas:false}});if(n!==turnoPorCatar)return;lista=lista.concat(j.lotes);total=j.total;hayMas=j.hayMas}
+// Las impresas sin internet ya no salen, aunque todavía no se hayan anotado.
+const impresas=new Set(leerImpresas().flatMap(x=>x.ids)),quedan=lista.filter(l=>!impresas.has(l.id));total-=lista.length-quedan.length;
+$('porcatar-total').textContent='Lotes por catar: '+total;$('masporcatar').hidden=!hayMas;pendientesCata.pintar(quedan,true)}
+$('masporcatar').onclick=()=>{topePorCatar+=30;pintarPorCatar().catch(e=>aviso(e.message))};
+// Lo impreso se anota en el servidor; sin internet queda en espera en el teléfono.
+const leerImpresas=()=>{try{return JSON.parse(localStorage.getItem('impresos'))||[]}catch(e){return[]}};
+const guardarImpresas=l=>{try{localStorage.setItem('impresos',JSON.stringify(l))}catch(e){}};
+let anotando=null;
+function enviarImpresas(){return anotando||(anotando=(async()=>{let enviado=false;const espera=[];
+while(leerImpresas().length){const x=leerImpresas()[0];let j;try{j=await api('exportar',x)}catch(e){if(e.message!==SINRED)aviso('PDF generado, pero no se anotó en el registro.');break}
+enviado=true;const cola=new Set(leerCola().map(y=>y.id)),faltan=(j.faltan||[]).filter(id=>cola.has(id));if(faltan.length)espera.push({ids:faltan,tipo:x.tipo});guardarImpresas(leerImpresas().slice(1))}
+if(espera.length)guardarImpresas(leerImpresas().concat(espera));
+if(enviado)await bajarCopia();
+if(enviado&&!$('v-porcatar').hidden)await pintarPorCatar()})().finally(()=>{anotando=null}))}
+function anotarImpresas(ids,tipo){const l=leerImpresas();for(let i=0;i<ids.length;i+=200)l.push({ids:ids.slice(i,i+200),tipo});guardarImpresas(l);
+if(!$('v-porcatar').hidden)pintarPorCatar().catch(()=>{});enviarImpresas().catch(()=>{})}
 function abrir(l){if(sucio()&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
 actual=l?{...l.datos,_id:l.id,_n:l.n,_a:l.anio,_f:l.nf}:{};original=l?{...l.datos}:{};
 pintarAnadidos().catch(e=>aviso(e.message));
@@ -403,7 +435,7 @@ if(elegidos.has(j.id))elegidos.set(j.id,j);
 buscar().catch(()=>{});return true}
 async function eliminar(l){
 if(!confirm('¿Eliminar '+(l.datos.nombre||l.datos.variedad||'este lote')+'? Se quita para todos.'))return;
-try{await api('borrar',{id:l.id});elegidos.delete(l.id);if(actual._id===l.id){actual={};original={};ver('buscar')}pintarSeleccion();marcados.delete(l.id);await cargarOpciones();await buscar();if(!$('v-dia').hidden)await verDias();if(!$('v-lote').hidden)await pintarAnadidos();aviso('Lote eliminado.')}catch(e){aviso(e.message)}}
+try{await api('borrar',{id:l.id});elegidos.delete(l.id);if(actual._id===l.id){actual={};original={};ver('buscar')}pintarSeleccion();await cargarOpciones();await buscar();if(!$('v-dia').hidden)await verDias();if(!$('v-lote').hidden)await pintarAnadidos();if(!$('v-porcatar').hidden)await pintarPorCatar();aviso('Lote eliminado.')}catch(e){aviso(e.message)}}
 // --- PDF ---
 function bajar(d,nombre){const u=URL.createObjectURL(d.output('blob')),a=document.createElement('a');a.href=u;a.download=nombre;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
 function etiquetas(lotes){if(!lotes.length)return;
@@ -412,7 +444,7 @@ const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),x0=(215.9-180)/2,y0=
 lotes.forEach((l,n)=>{if(n&&n%8===0)d.addPage('letter');const x=x0+(n%2)*90,y=y0+Math.floor(n%8/2)*60;
 dibujar(escalar(d,x+0.9,y),l.datos,0,0,letra(n));d.setDrawColor(190);d.setLineWidth(0.1);d.rect(x,y,90,60);d.setDrawColor(0)});
 bajar(d,lotes.length===1?'etiqueta-lote-'+lotes[0].n+'.pdf':'etiquetas-cata.pdf');
-api('exportar',{ids:lotes.map(l=>l.id),tipo:lotes.length===1?'una etiqueta':'etiquetas de cata'}).catch(()=>aviso('PDF generado, pero no se anotó en el registro.'))}
+anotarImpresas(lotes.map(l=>l.id).filter(Boolean),lotes.length===1?'una etiqueta':'etiquetas de cata')}
 // Al pedir un análisis se elige el tamaño.
 function laboratorio(lotes){if(!lotes.length)return;const g=$('tamano');g.returnValue='';
 g.onclose=()=>{if(g.returnValue==='carta')analisisCarta(lotes);if(g.returnValue==='mini')analisisMini(lotes);if(g.returnValue==='llena')analisisMini(lotes,true)};g.showModal()}
@@ -799,6 +831,7 @@ $('maslog').onclick=()=>registro(true).catch(e=>aviso(e.message));
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{const v=b.dataset.v;
 if(v==='lote'){abrir(null);return}ver(v);
 if(v==='buscar')cargarOpciones().then(()=>buscar()).catch(e=>aviso(e.message));
+if(v==='porcatar')pintarPorCatar().catch(e=>aviso(e.message));
 if(v==='catas')verCatas().catch(e=>aviso(e.message));
 if(v==='dia')verDias().catch(e=>aviso(e.message));
 if(v==='admin'&&clave)registro().catch(e=>aviso(e.message))});
@@ -819,9 +852,9 @@ cargarOpciones().catch(()=>{});
 $('refrescar').onclick=async()=>{const b=$('refrescar');if(b.disabled)return;b.disabled=true;b.classList.add('girando');
 try{await api('opciones');await enviarCola();await enviarCatas();await sincronizarCrop();await bajarCopia();
 const r=await fetch('./',{cache:'no-store'});if(r.ok&&version!==null&&await r.text()!==version&&!sucio()&&!elegidos.size&&$('crop').hidden){location.reload();return}
-await cargarOpciones();await buscar();if(!$('v-lote').hidden)await pintarAnadidos();if(!$('v-catas').hidden)await verCatas();if(!$('v-dia').hidden)await verDias();if(!$('v-admin').hidden&&clave)await registro();
+await cargarOpciones();await buscar();if(!$('v-lote').hidden)await pintarAnadidos();await enviarImpresas();if(!$('v-porcatar').hidden)await pintarPorCatar();if(!$('v-catas').hidden)await verCatas();if(!$('v-dia').hidden)await verDias();if(!$('v-admin').hidden&&clave)await registro();
 aviso('Actualizado.')}catch(e){aviso(e.message)}b.disabled=false;b.classList.remove('girando')};
-pintarCola();pintarEspera();const sincronizar=()=>enviarCola().then(enviarCatas).then(sincronizarCrop).then(bajarCopia);sincronizar();window.addEventListener('online',sincronizar);setInterval(sincronizar,30000);
+pintarCola();pintarEspera();const sincronizar=()=>enviarCola().then(enviarImpresas).then(enviarCatas).then(sincronizarCrop).then(bajarCopia);sincronizar();window.addEventListener('online',sincronizar);setInterval(sincronizar,30000);
 buscar().catch(e=>{if(clave&&e.message!==SINRED){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
 </script>
 </body>
