@@ -50,6 +50,18 @@ table{width:100%;border-collapse:collapse}td{padding:6px 2px;border-top:1px soli
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--carta);border-top:1px solid var(--linea);padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 8px);gap:8px;z-index:2}
 nav button{flex:1;max-width:220px;margin:auto;background:none;border:0;color:var(--suave)}
 nav button[aria-current]{background:var(--verde);color:var(--sobre)}
+/* Icono del café al tocar una pestaña. */
+nav button{position:relative}
+nav button[aria-current]::before{position:absolute;left:50%;top:-22px;width:32px;height:32px;margin-left:-16px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--carta);box-shadow:0 2px 8px rgba(0,0,0,.18);font-size:1.05rem;line-height:1;pointer-events:none;animation:saltar .6s cubic-bezier(.3,1.6,.5,1)}
+nav button[data-v=buscar][aria-current]::before{content:"🍒"}
+nav button[data-v=lote][aria-current]::before{content:"";background:var(--carta) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg transform='rotate(35 16 16)'%3E%3Cellipse cx='16' cy='16' rx='10.5' ry='14' fill='%238a5a36'/%3E%3Cpath d='M17 3C10 10 22 20 15 29' fill='none' stroke='%233b2314' stroke-width='2.6'/%3E%3C/g%3E%3C/svg%3E") center/22px no-repeat}
+nav button[data-v=porcatar][aria-current]::before{content:"🌸"}
+nav button[data-v=catas][aria-current]::before{content:"☕"}
+nav button[data-v=dia][aria-current]::before{content:"🍊"}
+nav button[data-v=admin][aria-current]::before{content:"🍯"}
+@keyframes saltar{from{opacity:0;transform:translateY(22px) scale(0) rotate(-180deg)}}
+@media(min-width:1100px){nav button[aria-current]::before{left:auto;right:10px;top:50%;margin:-16px 0 0;box-shadow:none}}
+@media(prefers-reduced-motion:reduce){nav button[aria-current]::before{animation:none}}
 /* marca */
 body{font-family:Inter,system-ui,sans-serif}
 header{border:0;border-radius:0 0 24px 24px;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 12px}
