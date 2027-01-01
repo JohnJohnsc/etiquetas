@@ -107,6 +107,9 @@ button.chico{padding:6px 9px;font-size:.8rem;margin:0}
 header{padding-top:calc(env(safe-area-inset-top,0px) + 6px);padding-bottom:7px;border-radius:0 0 18px 18px}
 header img{height:44px}
 #refrescar{width:36px;height:36px;bottom:11px}
+/* Casilla de selección visible en cada cuadro de lote (Por catar y Lotes añadidos). */
+.anadidos button::before{content:"";box-sizing:border-box;width:22px;height:22px;margin-bottom:6px;border:2px solid #000;border-radius:5px;background:#fff;color:#000;font:700 16px/18px sans-serif;flex:none}
+.anadidos button[aria-pressed=true]::before{content:"✓";border-color:#fff}
 /* Cuadros de variedad: 4 por fila. */
 #casillas{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 #casillas button{font-size:clamp(.6rem,2.8vw,.76rem);padding:7px 0;border-radius:8px}
