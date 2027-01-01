@@ -38,7 +38,7 @@ table{width:100%;border-collapse:collapse}td{padding:6px 2px;border-top:1px soli
 #prev{display:block;width:100%;background:#f8f7f5;fill:#000;border-radius:6px;border:1px solid #000;font-family:Helvetica,Arial,sans-serif}
 #aviso{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 80px);width:fit-content;max-width:min(600px,calc(100% - 32px));margin:auto;display:flex;align-items:center;gap:12px;background:var(--tinta);color:var(--fondo);border-radius:999px;padding:10px 22px 10px 12px;z-index:3;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:subir .35s ease-out}
 #aviso svg{flex:none;width:34px;height:34px;animation:rodar .8s cubic-bezier(.3,1.4,.5,1)}
-#aviso b{flex:none;display:flex;gap:4px;font-size:1.25rem}#aviso i{font-style:normal;animation:brotar .45s cubic-bezier(.3,1.6,.5,1) backwards}
+#aviso b{flex:none;display:flex;gap:4px;font-size:1.25rem}#aviso i svg{width:24px;height:24px;vertical-align:middle;animation:none}#aviso i{font-style:normal;animation:brotar .45s cubic-bezier(.3,1.6,.5,1) backwards}
 @keyframes brotar{from{opacity:0;transform:scale(0) rotate(-90deg)}}
 #aviso.adios{animation:bajar .45s ease-in forwards}#aviso.adios svg{animation:girar .45s linear}
 @keyframes subir{from{opacity:0;transform:translateY(24px)}}
@@ -50,18 +50,13 @@ table{width:100%;border-collapse:collapse}td{padding:6px 2px;border-top:1px soli
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--carta);border-top:1px solid var(--linea);padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 8px);gap:8px;z-index:2}
 nav button{flex:1;max-width:220px;margin:auto;background:none;border:0;color:var(--suave)}
 nav button[aria-current]{background:var(--verde);color:var(--sobre)}
-/* Icono del café al tocar una pestaña. */
+/* Atributos del café en la pestaña activa: van rotando. */
 nav button{position:relative}
-nav button[aria-current]::before{position:absolute;left:50%;top:-22px;width:32px;height:32px;margin-left:-16px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--carta);box-shadow:0 2px 8px rgba(0,0,0,.18);font-size:1.05rem;line-height:1;pointer-events:none;animation:saltar .6s cubic-bezier(.3,1.6,.5,1)}
-nav button[data-v=buscar][aria-current]::before{content:"🍒"}
-nav button[data-v=lote][aria-current]::before{content:"";background:var(--carta) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg transform='rotate(35 16 16)'%3E%3Cellipse cx='16' cy='16' rx='10.5' ry='14' fill='%238a5a36'/%3E%3Cpath d='M17 3C10 10 22 20 15 29' fill='none' stroke='%233b2314' stroke-width='2.6'/%3E%3C/g%3E%3C/svg%3E") center/22px no-repeat}
-nav button[data-v=porcatar][aria-current]::before{content:"🌸"}
-nav button[data-v=catas][aria-current]::before{content:"☕"}
-nav button[data-v=dia][aria-current]::before{content:"🍊"}
-nav button[data-v=admin][aria-current]::before{content:"🍯"}
-@keyframes saltar{from{opacity:0;transform:translateY(22px) scale(0) rotate(-180deg)}}
-@media(min-width:1100px){nav button[aria-current]::before{left:auto;right:10px;top:50%;margin:-16px 0 0;box-shadow:none}}
-@media(prefers-reduced-motion:reduce){nav button[aria-current]::before{animation:none}}
+nav .ico{position:absolute;left:50%;top:-22px;width:32px;height:32px;margin-left:-16px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--carta);box-shadow:0 2px 8px rgba(0,0,0,.18);font-size:1.05rem;font-style:normal;line-height:1;pointer-events:none;animation:saltar .6s cubic-bezier(.3,1.6,.5,1)}
+nav .ico svg{width:23px;height:23px}
+@keyframes saltar{from{opacity:0;transform:translateY(12px) scale(0) rotate(-180deg)}}
+@media(min-width:1100px){nav .ico{left:auto;right:10px;top:50%;margin:-16px 0 0;box-shadow:none}}
+@media(prefers-reduced-motion:reduce){nav .ico{animation:none}}
 /* marca */
 body{font-family:Inter,system-ui,sans-serif}
 header{border:0;border-radius:0 0 24px 24px;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 12px}
@@ -307,7 +302,16 @@ const veces=n=>'Cata '+String(n).padStart(2,'0');
 function conteo(l){$('veces').hidden=!(l&&l.catas);if(l&&l.catas)$('veces').textContent=veces(l.catas);I.cata.value=l?.datos.cata||'';$('otra').hidden=!l}
 let actual={},original={},report='';
 const GRANO='<svg viewBox="0 0 32 32" aria-hidden="true"><g transform="rotate(35 16 16)"><ellipse cx="16" cy="16" rx="10.5" ry="14" fill="#8a5a36"/><path d="M17 3C10 10 22 20 15 29" fill="none" stroke="#3b2314" stroke-width="2.6" stroke-linecap="round"/></g></svg>';
-let avisoT;const aviso=m=>{const a=$('aviso');clearTimeout(avisoT);a.classList.remove('adios');a.textContent='';if(!m)return;a.innerHTML=GRANO;const t=document.createElement('span');t.textContent=m;a.append(t);if(/actualizad|guardad/i.test(m)&&!/^No /.test(m)){const f=document.createElement('b');f.setAttribute('aria-hidden','true');['🍒','🌸','🍊','🍫','🍯','🍑','🌼','🍓'].sort(()=>Math.random()-.5).slice(0,3).forEach((x,i)=>{const e=document.createElement('i');e.textContent=x;e.style.animationDelay=.25+i*.18+'s';f.append(e)});a.append(f)}avisoT=setTimeout(()=>a.textContent='',5000)};
+const CANELA='<svg viewBox="0 0 32 32" aria-hidden="true"><g transform="rotate(-40 16 16)"><rect x="3" y="10" width="26" height="6" rx="3" fill="#a4642f"/><rect x="3" y="17" width="26" height="6" rx="3" fill="#8a4f22"/><path d="M6 13h20M6 20h20" stroke="#d29a62" stroke-width="1.4" stroke-linecap="round"/></g></svg>';
+const ANIS='<svg viewBox="0 0 32 32" aria-hidden="true">'+[0,45,90,135,180,225,270,315].map(g=>'<path transform="rotate('+g+' 16 16)" d="M16 16Q11 9 16 1Q21 9 16 16Z" fill="#8c4a24"/><circle transform="rotate('+g+' 16 16)" cx="16" cy="8" r="1.7" fill="#e0a566"/>').join('')+'</svg>';
+const ATRIBUTOS={floral:['🌸','🌼','🌺','🌷','🌹'],frutal:['🍒','🍓','🍊','🍋','🍑','🍇','🍎','🍍','🥭','🫐'],especia:[CANELA,ANIS,'🌿','🌶️'],dulce:['🍫','🍯','🍮','🌰','🥜']};
+const azar=l=>l[Math.floor(Math.random()*l.length)];
+const FAMILIAS=Object.values(ATRIBUTOS).concat([[GRANO,'☕']]);let familia=0;
+const atributo=()=>{const b=document.querySelector('nav button[aria-current]');if(!b)return;const antes=b.querySelector('.ico'),e=document.createElement('i');e.className='ico';e.setAttribute('aria-hidden','true');let x;do{x=azar(FAMILIAS[familia%FAMILIAS.length])}while(antes&&antes.dataset.x===x);familia++;e.dataset.x=x;e.innerHTML=x;document.querySelectorAll('nav .ico').forEach(o=>o.remove());b.append(e)};
+document.querySelector('nav').addEventListener('click',()=>setTimeout(atributo,0));
+setTimeout(atributo,0);
+setInterval(()=>{if(!document.hidden&&!matchMedia('(prefers-reduced-motion:reduce)').matches)atributo()},2500);
+let avisoT;const aviso=m=>{const a=$('aviso');clearTimeout(avisoT);a.classList.remove('adios');a.textContent='';if(!m)return;a.innerHTML=GRANO;const t=document.createElement('span');t.textContent=m;a.append(t);if(/actualizad|guardad/i.test(m)&&!/^No /.test(m)){const f=document.createElement('b');f.setAttribute('aria-hidden','true');[azar(ATRIBUTOS.floral),azar(ATRIBUTOS.frutal),azar(ATRIBUTOS.especia.concat(ATRIBUTOS.dulce))].forEach((x,i)=>{const e=document.createElement('i');e.innerHTML=x;e.style.animationDelay=.25+i*.18+'s';f.append(e)});a.append(f)}avisoT=setTimeout(()=>a.textContent='',5000)};
 $('aviso').onclick=()=>{const a=$('aviso');clearTimeout(avisoT);a.classList.add('adios');avisoT=setTimeout(()=>{a.textContent='';a.classList.remove('adios')},450)};
 const num=v=>{const s=String(v??'').trim().replace(',','.');return s===''?NaN:Number(s)};
 const f=n=>n.toLocaleString('es-PA',{maximumFractionDigits:2,minimumFractionDigits:2});
