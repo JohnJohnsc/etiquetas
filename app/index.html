@@ -115,6 +115,38 @@ header img{height:44px}
 #casillas button{font-size:clamp(.6rem,2.8vw,.76rem);padding:7px 0;border-radius:8px}
 #casillas button small{font-size:.64rem;line-height:1.25}
 .tri{display:flex;margin-top:6px}.tri span{flex:1;font-size:.8rem}.tri b{display:block;font-size:1.2rem}
+/* La pantalla se adapta sola: teléfono (como está), tablet y PC. */
+@media(min-width:700px){
+main{max-width:960px}
+#casillas{grid-template-columns:repeat(5,minmax(0,1fr))}
+#casillas button{font-size:.8rem}#casillas button small{font-size:.68rem}
+.casillas{grid-template-columns:repeat(5,minmax(0,1fr))}
+.anadidos{grid-template-columns:repeat(4,minmax(0,1fr))}
+.fincas{grid-template-columns:repeat(3,minmax(0,1fr))}
+.lote{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:10px 14px;margin-bottom:8px}
+.lote>input{position:static;grid-column:1;margin:0}
+.lote>.abrir{grid-column:2;margin:0;padding:0;text-align:left}
+.lote>.abrir small,.lote>.abrir strong{text-align:left}
+.lote>.acciones{grid-column:3;margin:0;display:flex;gap:6px}
+.lote>.acciones button{width:auto;margin:0;padding:9px 14px}
+#listacatas>div:not(.casillas){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+#listacatas>div:not(.casillas)>h2,#listacatas>div:not(.casillas)>button{grid-column:1/-1}
+}
+@media(min-width:1100px){
+body{padding-left:210px}
+nav{top:0;bottom:0;right:auto;width:210px;flex-direction:column;justify-content:flex-start;gap:6px;padding:20px 12px;border-radius:0;box-shadow:4px 0 16px rgba(0,0,0,.07)}
+nav button{flex:0 0 auto;width:100%;max-width:none;margin:0;font-size:.95rem;text-align:left;padding:12px 16px}
+main{max-width:1180px;padding:18px 28px 40px}
+header{border-radius:0}
+#form .g{grid-template-columns:repeat(4,minmax(0,1fr))}
+#form .g .full{grid-column:span 2}
+#casillas{grid-template-columns:repeat(10,minmax(0,1fr))}
+#casillas button{font-size:.74rem}
+.casillas{grid-template-columns:repeat(7,minmax(0,1fr))}
+.anadidos{grid-template-columns:repeat(6,minmax(0,1fr))}
+.fincas{grid-template-columns:repeat(4,minmax(0,1fr))}
+#listacatas>div:not(.casillas){grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 </style>
 </head>
 <body>
