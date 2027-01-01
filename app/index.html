@@ -117,6 +117,10 @@ header img{height:44px}
 .tri{display:flex;margin-top:6px}.tri span{flex:1;font-size:.8rem}.tri b{display:block;font-size:1.2rem}
 /* La pantalla se adapta sola: teléfono (como está), tablet y PC. */
 @media(min-width:700px){
+/* Registro: la vista de la etiqueta y sus botones no ocupan toda la pantalla. */
+#prev{display:block;width:100%;max-width:460px;margin-left:auto;margin-right:auto}
+#fechat,#alertas,#guardar,#v-lote .exportar:not(.dos){max-width:460px;margin-left:auto;margin-right:auto}
+#v-lote .exportar:not(.dos){grid-template-columns:repeat(2,minmax(0,1fr))}
 main{max-width:960px}
 #casillas{grid-template-columns:repeat(5,minmax(0,1fr))}
 #casillas button{font-size:.8rem}#casillas button small{font-size:.68rem}
@@ -136,12 +140,14 @@ main{max-width:960px}
 body{padding-left:210px}
 nav{top:0;bottom:0;right:auto;width:210px;flex-direction:column;justify-content:flex-start;gap:6px;padding:20px 12px;border-radius:0;box-shadow:4px 0 16px rgba(0,0,0,.07)}
 nav button{flex:0 0 auto;width:100%;max-width:none;margin:0;font-size:.95rem;text-align:left;padding:12px 16px}
-main{max-width:1180px;padding:18px 28px 40px}
+main{max-width:980px;padding:14px 24px 32px}
 header{border-radius:0}
 #form .g{grid-template-columns:repeat(4,minmax(0,1fr))}
 #form .g .full{grid-column:span 2}
 #casillas{grid-template-columns:repeat(10,minmax(0,1fr))}
-#casillas button{font-size:.74rem}
+#casillas button{font-size:.68rem}
+#casillas button small{font-size:.62rem}
+.carta input,.carta select,#v-lote input,#v-lote select{padding-top:7px;padding-bottom:7px;min-height:0}
 .casillas{grid-template-columns:repeat(7,minmax(0,1fr))}
 .anadidos{grid-template-columns:repeat(6,minmax(0,1fr))}
 .fincas{grid-template-columns:repeat(4,minmax(0,1fr))}
