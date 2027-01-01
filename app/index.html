@@ -38,12 +38,14 @@ table{width:100%;border-collapse:collapse}td{padding:6px 2px;border-top:1px soli
 #prev{display:block;width:100%;background:#f8f7f5;fill:#000;border-radius:6px;border:1px solid #000;font-family:Helvetica,Arial,sans-serif}
 #aviso{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 80px);width:fit-content;max-width:min(600px,calc(100% - 32px));margin:auto;display:flex;align-items:center;gap:12px;background:var(--tinta);color:var(--fondo);border-radius:999px;padding:10px 22px 10px 12px;z-index:3;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:subir .35s ease-out}
 #aviso svg{flex:none;width:34px;height:34px;animation:rodar .8s cubic-bezier(.3,1.4,.5,1)}
+#aviso b{flex:none;display:flex;gap:4px;font-size:1.25rem}#aviso i{font-style:normal;animation:brotar .45s cubic-bezier(.3,1.6,.5,1) backwards}
+@keyframes brotar{from{opacity:0;transform:scale(0) rotate(-90deg)}}
 #aviso.adios{animation:bajar .45s ease-in forwards}#aviso.adios svg{animation:girar .45s linear}
 @keyframes subir{from{opacity:0;transform:translateY(24px)}}
 @keyframes rodar{from{transform:translateX(70px) rotate(360deg)}}
 @keyframes girar{to{transform:rotate(360deg) scale(1.25)}}
 @keyframes bajar{60%{opacity:1}to{opacity:0;transform:translateY(24px)}}
-@media(prefers-reduced-motion:reduce){#aviso,#aviso svg,#aviso.adios,#aviso.adios svg{animation-duration:1ms}}
+@media(prefers-reduced-motion:reduce){#aviso,#aviso svg,#aviso.adios,#aviso.adios svg,#aviso i{animation-duration:1ms;animation-delay:0s!important}}
 #aviso:empty{display:none}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--carta);border-top:1px solid var(--linea);padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 8px);gap:8px;z-index:2}
 nav button{flex:1;max-width:220px;margin:auto;background:none;border:0;color:var(--suave)}
@@ -293,7 +295,7 @@ const veces=n=>'Cata '+String(n).padStart(2,'0');
 function conteo(l){$('veces').hidden=!(l&&l.catas);if(l&&l.catas)$('veces').textContent=veces(l.catas);I.cata.value=l?.datos.cata||'';$('otra').hidden=!l}
 let actual={},original={},report='';
 const GRANO='<svg viewBox="0 0 32 32" aria-hidden="true"><g transform="rotate(35 16 16)"><ellipse cx="16" cy="16" rx="10.5" ry="14" fill="#8a5a36"/><path d="M17 3C10 10 22 20 15 29" fill="none" stroke="#3b2314" stroke-width="2.6" stroke-linecap="round"/></g></svg>';
-let avisoT;const aviso=m=>{const a=$('aviso');clearTimeout(avisoT);a.classList.remove('adios');a.textContent='';if(!m)return;a.innerHTML=GRANO;const t=document.createElement('span');t.textContent=m;a.append(t);avisoT=setTimeout(()=>a.textContent='',5000)};
+let avisoT;const aviso=m=>{const a=$('aviso');clearTimeout(avisoT);a.classList.remove('adios');a.textContent='';if(!m)return;a.innerHTML=GRANO;const t=document.createElement('span');t.textContent=m;a.append(t);if(/actualizad|guardad/i.test(m)&&!/^No /.test(m)){const f=document.createElement('b');f.setAttribute('aria-hidden','true');['🍒','🌸','🍊','🍫','🍯','🍑','🌼','🍓'].sort(()=>Math.random()-.5).slice(0,3).forEach((x,i)=>{const e=document.createElement('i');e.textContent=x;e.style.animationDelay=.25+i*.18+'s';f.append(e)});a.append(f)}avisoT=setTimeout(()=>a.textContent='',5000)};
 $('aviso').onclick=()=>{const a=$('aviso');clearTimeout(avisoT);a.classList.add('adios');avisoT=setTimeout(()=>{a.textContent='';a.classList.remove('adios')},450)};
 const num=v=>{const s=String(v??'').trim().replace(',','.');return s===''?NaN:Number(s)};
 const f=n=>n.toLocaleString('es-PA',{maximumFractionDigits:2,minimumFractionDigits:2});
