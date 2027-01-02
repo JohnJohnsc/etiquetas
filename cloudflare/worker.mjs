@@ -156,8 +156,8 @@ export class Almacen extends DurableObject {
   puntaje(id) { return mediana(this.planillas(id).map(x => x.puntaje)); }
   fincas() { return { ...Object.fromEntries(this.filas("SELECT ini, finca FROM fincas LIMIT 500").map(f => [f.ini, f.finca])), ...FINCAS }; }
   fincaDe(nombre) { const i = iniciales(nombre); return i ? FINCAS[i] || this.filas("SELECT finca FROM fincas WHERE ini = ?", i)[0]?.finca : undefined; }
-  anotar(quien, accion, lote, cambios = []) {
-    this.sql.exec("INSERT INTO registro (t, quien, accion, lote, cambios) VALUES (?, ?, ?, ?, ?)", Date.now(), quien, accion, lote, JSON.stringify(cambios));
+  anotar(quien, accion, lote, cambios = [], t = Date.now()) {
+    this.sql.exec("INSERT INTO registro (t, quien, accion, lote, cambios) VALUES (?, ?, ?, ?, ?)", t, quien, accion, lote, JSON.stringify(cambios));
   }
 
   async fetch(req) {
@@ -441,7 +441,7 @@ export class Almacen extends DurableObject {
 
     if (p.accion === "exportar") {
       const filas = (Array.isArray(p.ids) ? p.ids.slice(0, 200) : []).map(id => this.uno(id)).filter(Boolean);
-      if (filas.length) this.anotar(quien, "exportó " + String(p.tipo || "PDF").slice(0, 60), filas.map(f => nombreDe(JSON.parse(f.datos))).join(", "));
+      if (filas.length) this.anotar(quien, "exportó " + String(p.tipo || "PDF").slice(0, 60), filas.map(f => nombreDe(JSON.parse(f.datos))).join(", "), [], Number(p.t) > Date.now() - 2592e6 && Number(p.t) <= Date.now() ? Math.floor(Number(p.t)) : Date.now());
       return json({ ok: true });
     }
 

@@ -278,7 +278,7 @@ header{border-radius:0}
 <h2>Administrador</h2>
 <form id="entrar" class="carta"><label>Clave<input id="clave" type="password" autocomplete="current-password" required></label><button class="ancho">Entrar</button></form>
 <div id="panel" hidden><button id="salir" class="alt ancho">Salir</button>
-<h2>Respaldo</h2><button id="todoexcel" class="ancho">Descargar todo en Excel</button>
+<h2>Etiquetas de cata impresas</h2><div id="impresas"></div><h2>Respaldo</h2><button id="todoexcel" class="ancho">Descargar todo en Excel</button>
 <h2>Papelera</h2><button id="verpapelera" class="alt ancho">Ver lotes eliminados</button><div id="papelera" style="margin-top:10px"></div><h2>Registro de movimientos</h2><div id="registro"></div><button id="maslog" class="alt ancho" hidden>Ver días anteriores</button></div>
 </section>
 </main>
@@ -539,13 +539,19 @@ if(!confirm('¿Eliminar '+(l.datos.nombre||l.datos.variedad||'este lote')+'? Se 
 try{await api('borrar',{id:l.id});elegidos.delete(l.id);if(actual._id===l.id){actual={};original={};ver('buscar')}pintarSeleccion();await cargarOpciones();await buscar();if(!$('v-dia').hidden)await verDias();if(!$('v-lote').hidden)await pintarAnadidos();if(!$('v-porcatar').hidden)await pintarPorCatar();aviso('Lote eliminado.')}catch(e){aviso(e.message)}}
 // --- PDF ---
 function bajar(d,nombre){const u=URL.createObjectURL(d.output('blob')),a=document.createElement('a');a.href=u;a.download=nombre;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
+// Cada etiqueta de cata impresa queda anotada para el administrador, también si no hay internet.
+const leerImpresas=()=>{try{return JSON.parse(localStorage.getItem('impresas'))||[]}catch(e){return[]}};
+const guardarImpresas=l=>{try{localStorage.setItem('impresas',JSON.stringify(l.slice(-300)))}catch(e){}};
+let anotando=null;
+function enviarImpresas(){return anotando||(anotando=(async()=>{while(leerImpresas().length){try{await api('exportar',leerImpresas()[0])}catch(e){break}guardarImpresas(leerImpresas().slice(1))}})().finally(()=>{anotando=null}))}
+function anotarImpresion(lotes){const l=leerImpresas(),t=Date.now();for(let i=0;i<lotes.length;i+=200)l.push({ids:lotes.slice(i,i+200).map(x=>x.id),tipo:lotes.length===1?'una etiqueta':'etiquetas de cata',t});guardarImpresas(l);enviarImpresas()}
 function etiquetas(lotes){if(!lotes.length)return;
 // Hoja carta (8½ × 11) con 8 etiquetas de 9 × 6 cm en su tamaño real, con línea de corte.
 const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),x0=(215.9-180)/2,y0=(279.4-240)/2;
 lotes.forEach((l,n)=>{if(n&&n%8===0)d.addPage('letter');const x=x0+(n%2)*90,y=y0+Math.floor(n%8/2)*60;
 dibujar(escalar(d,x+0.9,y),l.datos,0,0,letra(n));d.setDrawColor(190);d.setLineWidth(0.1);d.rect(x,y,90,60);d.setDrawColor(0)});
 bajar(d,lotes.length===1?'etiqueta-lote-'+lotes[0].n+'.pdf':'etiquetas-cata.pdf');
-api('exportar',{ids:lotes.map(l=>l.id),tipo:lotes.length===1?'una etiqueta':'etiquetas de cata'}).catch(()=>aviso('PDF generado, pero no se anotó en el registro.'))}
+anotarImpresion(lotes)}
 // Al pedir un análisis se elige el tamaño.
 function laboratorio(lotes){if(!lotes.length)return;const g=$('tamano');g.returnValue='';
 g.onclose=()=>{if(g.returnValue==='carta')analisisCarta(lotes);if(g.returnValue==='mini')analisisMini(lotes);if(g.returnValue==='llena')analisisMini(lotes,true)};g.showModal()}
@@ -914,6 +920,14 @@ if(!j.lotes.length&&!j.catas.length)box.textContent='No hay movimientos este dí
 $('diaventa').onclick=()=>etiquetas(delDia);
 $('dialab').onclick=()=>laboratorio(delDia);
 // --- administrador ---
+let diaImp=null;
+function pintarImpresas(movs){const l=movs.filter(m=>m.accion.startsWith('exportó')&&m.accion.includes('etiqueta')).sort((a,b)=>b.t-a.t),box=$('impresas');box.textContent='';
+if(!l.length){box.textContent='Todavía no se ha impreso ninguna.';return}
+const dias=[...new Set(l.map(m=>nombreDia(m.t)))],g=rejilla(),abajo=document.createElement('div');if(diaImp===null)diaImp=dias[0];
+const pintar=()=>{marcar(g,diaImp);abajo.textContent='';l.filter(m=>nombreDia(m.t)===diaImp).forEach(m=>{const d=document.createElement('div');d.className='carta';d.style.cssText='white-space:pre-line;overflow-wrap:anywhere';
+const p=n=>String(n).padStart(2,'0'),h=new Date(m.t);d.textContent=p(h.getHours())+':'+p(h.getMinutes())+' · '+m.quien+'\n'+m.lote.split(', ').join('\n');abajo.append(d)})};
+dias.forEach(d=>{const n=l.filter(m=>nombreDia(m.t)===d).reduce((a,m)=>a+m.lote.split(', ').length,0);g.append(cuadroDia(d,[n+(n===1?' etiqueta':' etiquetas')],()=>{diaImp=diaImp===d?'':d;pintar()}))});
+box.append(g,abajo);pintar()}
 let diasLog=6,diaLog='';
 async function registro(mas){if(mas)diasLog+=6;let movs=[],hayMas=true,dias=[];
 while(hayMas&&dias.length<=diasLog){const j=await api('historial',{desde:movs.length});movs=movs.concat(j.movimientos);hayMas=j.hayMas;dias=[...new Set(movs.map(m=>nombreDia(m.t)))]}
@@ -923,7 +937,7 @@ function pintar(){marcar(g,diaLog);abajo.textContent='';if(!dias.includes(diaLog
 movs.filter(m=>nombreDia(m.t)===diaLog).forEach(m=>{const d=document.createElement('div');d.className='carta';d.style.cssText='white-space:pre-line;overflow-wrap:anywhere';
 d.textContent=cuando(m.t)+'\n'+m.quien+' '+m.accion+': '+m.lote+m.cambios.map(([k,a,b])=>'\n'+(nom[k]||k)+': '+(a||'(vacío)')+' → '+(b||'(vacío)')).join('');abajo.append(d)})}
 dias.forEach(d=>{const c=movs.filter(m=>nombreDia(m.t)===d).length;g.append(cuadroDia(d,[c+(c===1?' cambio':' cambios')],()=>{diaLog=diaLog===d?'':d;pintar()}))});
-box.textContent='';box.append(g,abajo);pintar();if(!movs.length)box.textContent='Sin movimientos todavía.';$('maslog').hidden=!hayMas}
+box.textContent='';box.append(g,abajo);pintar();pintarImpresas(movs);if(!movs.length)box.textContent='Sin movimientos todavía.';$('maslog').hidden=!hayMas}
 const olvidar=()=>{clave='';try{localStorage.removeItem('admin')}catch(e){}};
 $('entrar').onsubmit=async e=>{e.preventDefault();clave=$('clave').value;
 try{await registro();try{localStorage.setItem('admin',clave)}catch(e){}$('clave').value='';$('panel').hidden=false;$('entrar').hidden=true}catch(x){olvidar();aviso(x.message)}};
@@ -960,7 +974,7 @@ try{await api('opciones');await enviarCola();await enviarCatas();await sincroniz
 const r=await fetch('./',{cache:'no-store'});if(r.ok&&version!==null&&await r.text()!==version&&!sucio()&&!elegidos.size&&$('crop').hidden){location.reload();return}
 await cargarOpciones();await buscar();if(!$('v-lote').hidden)await pintarAnadidos();await enviarQuitados();if(!$('v-porcatar').hidden)await pintarPorCatar();if(!$('v-catas').hidden)await verCatas();if(!$('v-dia').hidden)await verDias();if(!$('v-admin').hidden&&clave)await registro();
 aviso('Actualizado.')}catch(e){aviso(e.message)}b.disabled=false;b.classList.remove('girando')};
-pintarCola();pintarEspera();const sincronizar=()=>enviarCola().then(enviarQuitados).then(enviarCatas).then(sincronizarCrop).then(bajarCopia);sincronizar();window.addEventListener('online',sincronizar);setInterval(sincronizar,30000);
+pintarCola();pintarEspera();const sincronizar=()=>enviarCola().then(enviarImpresas).then(enviarQuitados).then(enviarCatas).then(sincronizarCrop).then(bajarCopia);sincronizar();window.addEventListener('online',sincronizar);setInterval(sincronizar,30000);
 buscar().catch(e=>{if(clave&&e.message!==SINRED){olvidar();botonAdmin.hidden=true;buscar().catch(x=>aviso(x.message))}else aviso(e.message)});
 </script>
 </body>
