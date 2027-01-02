@@ -71,6 +71,7 @@ nav .ico svg{width:23px;height:23px}
 @keyframes aparecer{from{opacity:0;transform:scale(.6)}}
 @keyframes solo{to{visibility:hidden}}
 @media(prefers-reduced-motion:reduce){#intro span{display:none}#intro img{animation:none}}
+.casillas small.impreso{display:block;white-space:pre-line;margin-top:6px;padding-top:6px;border-top:1px solid var(--linea);font-size:.68rem;line-height:1.35}
 /* marca */
 body{font-family:Inter,system-ui,sans-serif}
 header{border:0;border-radius:0 0 24px 24px;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 12px}
@@ -482,6 +483,7 @@ $(pre+'-imprimir').onclick=()=>etiquetas([...marcados.values()].sort((a,b)=>(a.c
 return{marcados,pintar(items,conFecha){lista=items;const ids=new Set(lista.map(l=>l.id));[...marcados.keys()].forEach(k=>{if(!ids.has(k))marcados.delete(k)});lista.forEach(l=>{if(marcados.has(l.id))marcados.set(l.id,l)});
 const box=$(pre);box.textContent='';lista.forEach(l=>{const t=l.datos,b=document.createElement('button'),nombre=document.createElement('strong');b.type='button';b.dataset.id=l.id;nombre.textContent=t.nombre||t.variedad||'Sin nombre';b.append(nombre);
 [[l.n?'N° '+numL(l.n,l.anio):'Sin enviar',t.pp&&'PP '+t.pp].filter(Boolean).join(' · '),conFecha&&l.creado?nombreDia(l.creado):''].filter(Boolean).forEach(x=>{const e=document.createElement('small');e.textContent=x;b.append(e)});
+if(l.impreso!==undefined){const e=document.createElement('small'),m=l.impreso;e.className='impreso';e.textContent=m?'Impresa '+cuando(m.t)+'\n'+m.quien:'Sin imprimir';b.append(e)}
 b.onclick=()=>{marcados.has(l.id)?marcados.delete(l.id):marcados.set(l.id,l);marcar()};box.append(b)});
 if(!lista.length)box.textContent=vacio;marcar()}}}
 const hoyAnadidos=rejillaLotes('anadidos','Hoy todavía no se ha añadido ningún lote.'),pendientesCata=rejillaLotes('porcatar','No hay lotes por catar.');
@@ -543,8 +545,9 @@ function bajar(d,nombre){const u=URL.createObjectURL(d.output('blob')),a=documen
 const leerImpresas=()=>{try{return JSON.parse(localStorage.getItem('impresas'))||[]}catch(e){return[]}};
 const guardarImpresas=l=>{try{localStorage.setItem('impresas',JSON.stringify(l.slice(-300)))}catch(e){}};
 let anotando=null;
-function enviarImpresas(){return anotando||(anotando=(async()=>{while(leerImpresas().length){try{await api('exportar',leerImpresas()[0])}catch(e){break}guardarImpresas(leerImpresas().slice(1))}})().finally(()=>{anotando=null}))}
-function anotarImpresion(lotes){const l=leerImpresas(),t=Date.now();for(let i=0;i<lotes.length;i+=200)l.push({ids:lotes.slice(i,i+200).map(x=>x.id),tipo:lotes.length===1?'una etiqueta':'etiquetas de cata',t});guardarImpresas(l);enviarImpresas()}
+function enviarImpresas(){return anotando||(anotando=(async()=>{while(leerImpresas().length){try{await api('exportar',leerImpresas()[0])}catch(e){break}guardarImpresas(leerImpresas().slice(1))}if(clave&&!$('v-porcatar').hidden)pintarPorCatar().catch(()=>{})})().finally(()=>{anotando=null}))}
+function dispositivo(){const u=navigator.userAgent;if(/iPhone/.test(u))return 'iPhone';if(/iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1))return 'iPad';if(/Android/.test(u))return /Mobile/.test(u)?'Teléfono Android':'Tablet Android';if(/Windows/.test(u))return 'PC Windows';if(/Macintosh/.test(u))return 'Mac';return 'Otro equipo'}
+function anotarImpresion(lotes){const l=leerImpresas(),t=Date.now();for(let i=0;i<lotes.length;i+=200)l.push({ids:lotes.slice(i,i+200).map(x=>x.id),tipo:lotes.length===1?'una etiqueta':'etiquetas de cata',disp:dispositivo(),t});guardarImpresas(l);enviarImpresas()}
 function etiquetas(lotes){if(!lotes.length)return;
 // Hoja carta (8½ × 11) con 8 etiquetas de 9 × 6 cm en su tamaño real, con línea de corte.
 const d=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),x0=(215.9-180)/2,y0=(279.4-240)/2;

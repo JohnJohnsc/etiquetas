@@ -254,7 +254,10 @@ export class Almacen extends DurableObject {
     if (p.accion === "porcatar") {
       const desde = Math.max(0, Math.floor(Number(p.desde) || 0)), donde = "FROM lotes WHERE borrado IS NULL AND fuera IS NULL AND creado >= ?", ini = 1798693200000;
       const filas = this.filas("SELECT * " + donde + " ORDER BY creado DESC, n DESC LIMIT ? OFFSET ?", ini, POR_PAGINA + 1, desde);
-      return json({ total: this.filas("SELECT count(*) AS c " + donde, ini)[0].c, lotes: filas.slice(0, POR_PAGINA).map(f => this.salida(f)), hayMas: filas.length > POR_PAGINA });
+      // Solo el administrador ve cuándo y desde dónde se imprimió cada etiqueta de cata.
+      const impresas = rol === "admin" ? this.filas("SELECT t, quien, lote FROM registro WHERE accion LIKE 'exportó%etiqueta%' ORDER BY t DESC LIMIT 2000").map(m => ({ t: m.t, quien: m.quien, lote: ", " + m.lote + ", " })) : null;
+      const conImpresion = f => { const l = this.salida(f); if (impresas) { const m = impresas.find(x => x.lote.includes(", " + nombreDe(l.datos) + ", ")); l.impreso = m ? { t: m.t, quien: m.quien } : null; } return l; };
+      return json({ total: this.filas("SELECT count(*) AS c " + donde, ini)[0].c, lotes: filas.slice(0, POR_PAGINA).map(conImpresion), hayMas: filas.length > POR_PAGINA });
     }
 
     // Lotes añadidos, del más nuevo al más antiguo.
@@ -441,7 +444,7 @@ export class Almacen extends DurableObject {
 
     if (p.accion === "exportar") {
       const filas = (Array.isArray(p.ids) ? p.ids.slice(0, 200) : []).map(id => this.uno(id)).filter(Boolean);
-      if (filas.length) this.anotar(quien, "exportó " + String(p.tipo || "PDF").slice(0, 60), filas.map(f => nombreDe(JSON.parse(f.datos))).join(", "), [], Number(p.t) > Date.now() - 2592e6 && Number(p.t) <= Date.now() ? Math.floor(Number(p.t)) : Date.now());
+      if (filas.length) this.anotar(quien + (p.disp ? " · " + String(p.disp).replace(/[^\p{L}\p{N} ]/gu, "").slice(0, 30) : ""), "exportó " + String(p.tipo || "PDF").slice(0, 60), filas.map(f => nombreDe(JSON.parse(f.datos))).join(", "), [], Number(p.t) > Date.now() - 2592e6 && Number(p.t) <= Date.now() ? Math.floor(Number(p.t)) : Date.now());
       return json({ ok: true });
     }
 
